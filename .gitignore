@@ -1,0 +1,37 @@
+# Python environments and local configuration
+env/
+venv/
+.venv/
+ENV/
+.env
+.env.*
+*.local
+
+# Python cache/build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Large local media, model weights, and generated inference artifacts
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.pt
+*.onnx
+data/
+outputs/
+alerts/
+scratch/
+old/
+
+# Local editor/OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

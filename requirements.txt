@@ -1,0 +1,11 @@
+# CPU-only wheels for laptops without an NVIDIA/CUDA GPU.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
+torchvision==0.20.1+cpu
+ultralytics>=8.2.0
+opencv-python>=4.8.0
+shapely>=2.0.0
+scipy>=1.10.0
+numpy>=1.24.0
+tqdm>=4.65.0
+lapx>=0.5.11

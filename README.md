@@ -1,0 +1,133 @@
+# Hotel / Hospitality Monitoring AI Inference with Face Blurring & YOLOv9
+
+A production-ready computer vision pipeline for **hotel and hospitality** monitoring. All faces are automatically blurred before any analytics (GDPR/privacy compliance). YOLOv9 person detection with ByteTrack tracking powers 3 core hospitality use cases with real-time on-screen overlays, alerts, and annotated alert snapshots.
+
+> **Previous retail use cases** (shoplifting, queue management, billing counter, occupancy) have been moved to the `old/` folder for archival.
+
+---
+
+## 🏨 Hospitality Monitoring Use Cases
+
+### UC1 – Reception Counter (`data/hospitality/Reception .mp4`)
+- **Detects**: Guests being served at desk, reception staff behind counter, standing queue length near desk, unserved walk-aways
+- **Queue counting**: Only standing customers in the waiting area start a wait timer; seated customers are excluded from the queue and included in the total people count
+- **Sofa Area**: **SKIPPED (Excluded)**: Lounge sofa seating area in foreground/left is ignored from queue metrics to prevent false alerts
+- **Alerts**:
+  - `Customer Waiting Unattended` (High) — standing guest waiting in queue `>= 10 seconds` without staff attending; seated customers do not trigger this alert
+  - `Customer Left Without Service` (High) — guest waited in queue and departed without service
+- **Output**: `outputs/hospitality_uc1_reception.mp4`
+
+### UC2 – Restaurant (`data/hospitality/Restarunt.mp4`)
+- **Detects**: Per-table occupancy using editable table ROIs, live table session duration, vacant vs occupied tables
+- **Alerts**:
+  - `Table Unattended` (High) — guests seated at table waiting without verified staff service for 15 seconds by default
+- **Output**: `outputs/hospitality_uc2_restaurant.mp4`
+
+To draw or adjust restaurant table ROIs (draw the seating area and exclude walkways):
+```bash
+python3 hospitality_inference.py --usecase 2 --input data/old/restarunt.mp4 --draw_restaurant_rois
+```
+Draw each table in the OpenCV window and press Enter/Space to save it; press `c` to keep that table's current ROI. The ROIs are saved beside the input as `restaurant_rois.json` and loaded automatically on later runs.
+
+### UC3 – Corridor / Hallway (`data/hospitality/cooridor.mp4`)
+- **Detects**: Live headcount of ALL people in camera view; peak headcount tracking
+- **Alerts**:
+  - `Corridor Crowded` (High) — headcount reaches or exceeds threshold
+- **Output**: `outputs/hospitality_uc3_corridor.mp4`
+
+---
+
+## 📸 Alert Evidence Snapshots
+
+All alerts save annotated JPEG snapshots to `alerts/` with face blurring applied:
+
+| File Pattern | Use Case |
+|---|---|
+| `reception_guest_left_without_service_frame{N}_track{ID}.jpg` | UC1 – Guest left without being served |
+| `reception_crowding_frame{N}.jpg` | UC1 – Reception waiting area crowded |
+| `restaurant_{table}_long_session_frame{N}.jpg` | UC2 – Table long session alert |
+| `restaurant_crowding_frame{N}.jpg` | UC2 – Restaurant room crowded |
+| `corridor_crowding_frame{N}.jpg` | UC3 – Corridor crowded |
+
+All incidents are logged in `alerts/alerts_summary.json`.
+
+---
+
+## 🔒 Privacy: Face Blurring
+
+Every frame across all use cases is processed by `face_yolov8n.pt` before analysis — all faces receive adaptive Gaussian blur. No identifiable faces appear in any output video or alert snapshot.
+
+---
+
+## 🛠️ Installation
+
+```bash
+pip install -r requirements.txt
+```
+
+---
+
+## 💻 How to Run
+
+### Run All 3 Hospitality Use Cases:
+```bash
+python3 hospitality_inference.py --usecase all
+```
+
+### Run Individual Use Cases:
+```bash
+python3 hospitality_inference.py --usecase 1    # Reception Counter
+python3 hospitality_inference.py --usecase 2    # Restaurant
+python3 hospitality_inference.py --usecase 3    # Corridor
+```
+
+### Full Parameter Reference:
+```bash
+python3 hospitality_inference.py \
+  --usecase all \
+  --data_dir data \
+  --output_dir outputs \
+  --alerts_dir alerts \
+  --desk_wait_seconds 10.0 \       # UC1: standing customer wait threshold (seconds)
+  --draw_rois \                    # draw and save reception ROIs interactively
+  --reception_crowd 8 \            # UC1: waiting area crowding threshold
+  --sit_still_seconds 10.0 \       # UC2: stillness to count as seated (seconds)
+  --long_session_minutes 0.25 \   # UC2: unattended-table alert delay (minutes; default 0.25 = 15s)
+  --restaurant_crowd 15 \          # UC2: room crowding threshold
+  --corridor_crowd 10              # UC3: corridor crowding threshold
+```
+
+---
+
+## 📁 Output Files
+
+| File | Description |
+|------|-------------|
+| `outputs/hospitality_uc1_reception.mp4` | Reception counter monitoring with desk/queue zones and guest tracking |
+| `outputs/hospitality_uc2_restaurant.mp4` | Restaurant with per-table occupancy, session timers, crowding |
+| `outputs/hospitality_uc3_corridor.mp4` | Corridor with live headcount and crowding alerts |
+| `alerts/alerts_summary.json` | Structured JSON log of all alert events |
+| `alerts/*.jpg` | Annotated alert snapshot frames (face-blurred) |
+
+For full technical documentation, see [HOSPITALITY_DOCUMENTATION.md](HOSPITALITY_DOCUMENTATION.md).
+
+---
+
+## 📋 Retail Pipeline (Archived)
+
+The original 4 retail use cases (shoplifting, queue management, billing counter, occupancy) are preserved in `old/` and can still be run via:
+```bash
+python3 retail_inference.py --usecase all
+```
+
+#campus 
+
+
+# Campus Use Case 2 — Property Damage
+python3 campus_inference.py --usecase 2
+
+# Campus Use Case 3 — Corridor Monitoring
+python3 campus_inference.py --usecase 3
+
+# Campus Use Case 4 — Hostel Monitoring
+python3 campus_inference.py --usecase 4
