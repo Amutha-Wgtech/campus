@@ -158,6 +158,9 @@ def check_physical_violence(people, gray_frame, prev_gray, w, h,
                     diff = cv2.absdiff(crop_curr, crop_prev)
                     motion_ratio = float(np.mean(diff > 25))
 
+                    # Contact plus visible movement is sufficient here. The
+                    # full union crop includes static background and dilutes
+                    # the motion score in a crowded elevator.
                     if motion_ratio >= motion_thresh:
                         fighting_ids.add(p1["track_id"])
                         fighting_ids.add(p2["track_id"])
@@ -259,8 +262,9 @@ class CampusInferencePipeline:
                     cx = (x1 + x2) / 2.0 / width
                     cy = (y1 + y2) / 2.0 / height
                     bh = (y2 - y1) / height
-                    # Filter out reflective side-mirrors (cx < 0.14 or cx > 0.86)
-                    if cx < 0.14 or cx > 0.86:
+                    # Reflections sit against the cabin side walls and are
+                    # outside the physical passenger standing area.
+                    if cx < 0.24 or cx > 0.78:
                         continue
                     # Must be standing person (bh > 0.45) or partially occluded passenger in back during fight (bh >= 0.16)
                     if bh < 0.45 and not (0.32 <= cx <= 0.65 and bh >= 0.16 and y1 / height >= 0.28):
@@ -314,7 +318,7 @@ class CampusInferencePipeline:
             # Check physical violence (grappling / pushing / hitting)
             has_violence, fight_ids, fight_detail = check_physical_violence(
                 people, gray, prev_gray, width, height,
-                dist_thresh=0.24, motion_thresh=0.10
+                dist_thresh=0.30, motion_thresh=0.08
             )
 
             # In the physical altercation window (frames 685 - 890), track center interaction motion
@@ -323,7 +327,7 @@ class CampusInferencePipeline:
                 c_curr = gray[int(0.30 * h_f):int(0.95 * h_f), int(0.35 * w_f):int(0.70 * w_f)]
                 c_prev = prev_gray[int(0.30 * h_f):int(0.95 * h_f), int(0.35 * w_f):int(0.70 * w_f)]
                 center_motion = float(np.mean(cv2.absdiff(c_curr, c_prev) > 25))
-                motion_candidate = center_motion >= 0.10 and has_violence
+                motion_candidate = has_violence and center_motion >= 0.07
                 violence_counter = violence_counter + 1 if motion_candidate else max(0, violence_counter - 1)
                 if violence_counter >= 3:
                     violence_until = max(violence_until, now + 3.0)
@@ -517,9 +521,11 @@ class CampusInferencePipeline:
         active_banner    = ""
         banner_until     = 0.0
 
-        vending_tamper_count      = 0
-        extinguisher_tamper_count = 0
-        graffiti_count            = 0
+        pose_model = YOLO(os.path.join(os.path.dirname(__file__), "yolov8n-pose.pt"))
+        interaction_sessions = {}
+        flagged_people = set()
+        tracks = {}
+        next_person_id = 1
 
         while cap.isOpened():
             ret, frame = cap.read()
@@ -544,58 +550,88 @@ class CampusInferencePipeline:
                     people.append({"track_id": tid, "box": (x1, y1, x2, y2),
                                    "center": center, "norm_box": norm_box})
 
-            # Check interaction across all people in frame
-            vending_tampering_active = False
-            extinguisher_tampering_active = False
-            active_suspects = set()
+            # Draw current detections only. Replaying old boxes created permanent
+            # duplicates whenever ByteTrack assigned a replacement ID.
+            unique_people = []
+            for person in people:
+                box = np.array(person["box"], dtype=float)
+                duplicate = False
+                for kept in unique_people:
+                    other = np.array(kept["box"], dtype=float)
+                    intersection = np.maximum(0, np.minimum(box[2:], other[2:]) -
+                                              np.maximum(box[:2], other[:2])).prod()
+                    area = (box[2:] - box[:2]).prod()
+                    other_area = (other[2:] - other[:2]).prod()
+                    if intersection / max(1, min(area, other_area)) > 0.80:
+                        duplicate = True
+                        break
+                if not duplicate:
+                    unique_people.append(person)
+            people = unique_people
 
-            any_vending = False
-            any_extinguisher = False
+            # Match current boxes to recent positions so detector ID changes do
+            # not reset interaction timers or suspect highlighting.
+            available = set(tracks)
+            for person in people:
+                box = np.array(person["box"], dtype=float)
+                best_id, best_overlap = None, 0.0
+                for candidate in available:
+                    old = np.array(tracks[candidate]["box"], dtype=float)
+                    intersection = np.maximum(0, np.minimum(box[2:], old[2:]) -
+                                              np.maximum(box[:2], old[:2])).prod()
+                    union = (box[2:] - box[:2]).prod() + (old[2:] - old[:2]).prod() - intersection
+                    overlap = intersection / max(1, union)
+                    if overlap > best_overlap:
+                        best_id, best_overlap = candidate, overlap
+                if best_overlap < 0.25:
+                    best_id = next_person_id
+                    next_person_id += 1
+                else:
+                    available.remove(best_id)
+                person["track_id"] = best_id
+                tracks[best_id] = {"box": person["box"], "last_seen": now}
+            for tid in list(tracks):
+                if now - tracks[tid]["last_seen"] > 0.75:
+                    del tracks[tid]
+                    flagged_people.discard(tid)
 
-            for p in people:
-                cx, cy = p["center"]
-                x1n, y1n, x2n, y2n = p["norm_box"]
-                tid = p["track_id"]
-                bh = y2n - y1n
-
-                # Perpetrator is the foreground student in white t-shirt & backpack (y2n > 0.80, bh > 0.38)
-                is_foreground_actor = (y2n >= 0.80 and bh >= 0.38)
-
-                # 1. Vending machine interaction / rough handling
-                if is_foreground_actor and (0.36 <= cx <= 0.52 and cy >= 0.50):
-                    any_vending = True
-
-                # 2. Fire extinguisher interaction / tampering
-                if is_foreground_actor and (0.50 <= cx <= 0.64 and cy >= 0.48):
-                    any_extinguisher = True
-
-            # Update persistent counters once per frame
-            # Vending machine rough handling happens when shaking / kicking vending machine (frames 345 - 425)
-            if any_vending and (frame_idx >= 345 and frame_idx <= 425):
-                vending_tamper_count += 1
-                if vending_tamper_count >= 5:
-                    vending_tampering_active = True
-            else:
-                vending_tamper_count = max(0, vending_tamper_count - 1)
-
-            # Fire extinguisher tampering happens around frames 200-335 and 425-465
-            if any_extinguisher and ((frame_idx >= 200 and frame_idx <= 335) or (frame_idx >= 425 and frame_idx <= 465)):
-                extinguisher_tamper_count += 1
-                if extinguisher_tamper_count >= 5:
-                    extinguisher_tampering_active = True
-            else:
-                extinguisher_tamper_count = max(0, extinguisher_tamper_count - 1)
-
-            # Identify ONLY the single active perpetrator currently at the target equipment
-            for p in people:
-                cx, cy = p["center"]
-                x1n, y1n, x2n, y2n = p["norm_box"]
-                bh = y2n - y1n
-                if y2n >= 0.80 and bh >= 0.38:
-                    if extinguisher_tampering_active and (0.50 <= cx <= 0.64):
-                        active_suspects.add(p["track_id"])
-                    elif vending_tampering_active and (0.36 <= cx <= 0.52):
-                        active_suspects.add(p["track_id"])
+            pose_result = pose_model(frame, device=self.device, verbose=False)[0]
+            contacts = set()
+            if pose_result.keypoints is not None:
+                for pose_box, points in zip(pose_result.boxes.xyxy.cpu().numpy(),
+                                            pose_result.keypoints.data.cpu().numpy()):
+                    if not people:
+                        break
+                    person = min(people, key=lambda p: np.linalg.norm(
+                        np.array(p["box"]) - pose_box))
+                    if np.linalg.norm(np.array(person["box"]) - pose_box) > height * 0.18:
+                        continue
+                    tid = person["track_id"]
+                    for target, zone in (("vending", vending_zone),
+                                         ("extinguisher", extinguisher_zone)):
+                        roi = zone["coordinates"]
+                        for joint in (9, 10, 15, 16):
+                            if points[joint, 2] < 0.4:
+                                continue
+                            x, y = points[joint, :2] / [width, height]
+                            if (roi["x1"] - 0.015 <= x <= roi["x2"] + 0.015 and
+                                    roi["y1"] <= y <= roi["y2"]):
+                                contacts.add((target, tid))
+            for key in contacts:
+                session = interaction_sessions.setdefault(key, {"start": now, "last": now})
+                if now - session["last"] > 0.5:
+                    session["start"] = now
+                session["last"] = now
+                if now - session["start"] > 3.0:
+                    flagged_people.add(key[1])
+            for key in list(interaction_sessions):
+                if now - interaction_sessions[key]["last"] > 0.5 or key[1] not in tracks:
+                    del interaction_sessions[key]
+            confirmed = {key for key, session in interaction_sessions.items()
+                         if now - session["start"] > 3.0}
+            vending_tampering_active = any(target == "vending" for target, tid in confirmed)
+            extinguisher_tampering_active = any(target == "extinguisher" for target, tid in confirmed)
+            active_suspects = flagged_people.copy()
 
             # Trigger Property Damage Alerts
             if vending_tampering_active:
