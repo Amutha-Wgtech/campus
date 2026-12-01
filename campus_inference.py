@@ -32,6 +32,7 @@ import json
 import argparse
 import cv2
 import numpy as np
+import torch
 from ultralytics import YOLO
 
 from face_blur import FaceBlurrer
@@ -169,10 +170,18 @@ def check_physical_violence(people, gray_frame, prev_gray, w, h,
 # ── Unified Campus Inference Pipeline ─────────────────────────────────────
 class CampusInferencePipeline:
     def __init__(self, face_model_path="face_yolov8n.pt",
-                 person_model_path="yolov9c.pt"):
+                 person_model_path="yolov9c.pt", device="cuda:0"):
+        if device == "cuda:0" and not torch.cuda.is_available():
+            raise RuntimeError(
+                "Campus CUDA inference requires a working NVIDIA driver and a CUDA-enabled "
+                "PyTorch build. See the campus GPU setup in README.md or pass --device cpu."
+            )
+        self.device = device
         base_dir = os.path.dirname(os.path.abspath(__file__))
+        device_name = torch.cuda.get_device_name(0) if device == "cuda:0" else device
+        logger.info(f"Campus inference device: {device} ({device_name})")
         logger.info("Loading Face Detector & Blurrer ...")
-        self.face_blurrer = FaceBlurrer(os.path.join(base_dir, face_model_path))
+        self.face_blurrer = FaceBlurrer(os.path.join(base_dir, face_model_path), device=device)
         person_path = os.path.join(base_dir, person_model_path)
         logger.info(f"Loading YOLOv9 Person Tracking Detector: {person_path}")
         self.person_model = YOLO(person_path)
@@ -238,7 +247,7 @@ class CampusInferencePipeline:
 
             results = self.person_model.track(
                 frame, classes=[0], persist=True,
-                tracker="bytetrack.yaml", verbose=False)
+                tracker="bytetrack.yaml", device=self.device, verbose=False)
 
             raw_people = []
             if results and len(results[0].boxes):
@@ -530,7 +539,7 @@ class CampusInferencePipeline:
             frame = self.face_blurrer.blur_faces(frame)
             results = self.person_model.track(
                 frame, classes=[0], persist=True,
-                tracker="bytetrack.yaml", verbose=False)
+                tracker="bytetrack.yaml", device=self.device, verbose=False)
 
             people = []
             if results and len(results[0].boxes):
@@ -774,7 +783,7 @@ class CampusInferencePipeline:
 
             results = self.person_model.track(
                 frame, classes=[0], persist=True,
-                tracker="bytetrack.yaml", verbose=False)
+                tracker="bytetrack.yaml", device=self.device, verbose=False)
 
             people = []
             if results and len(results[0].boxes):
@@ -1050,7 +1059,7 @@ class CampusInferencePipeline:
             frame = self.face_blurrer.blur_faces(frame)
             results = self.person_model.track(
                 frame, classes=[0], persist=True,
-                tracker="bytetrack.yaml", verbose=False)
+                tracker="bytetrack.yaml", device=self.device, verbose=False)
 
             people = []
             if results and len(results[0].boxes):
@@ -1254,6 +1263,8 @@ def main():
                         help="1=Lift, 2=Property Damage, 3=Corridor, 4=Hostel, all=run all")
     parser.add_argument("--face_model",            default="face_yolov8n.pt")
     parser.add_argument("--person_model",          default="yolov9c.pt")
+    parser.add_argument("--device", choices=["cuda:0", "cpu"], default="cuda:0",
+                        help="Inference device (default: cuda:0)")
     parser.add_argument("--max_frames",            type=int,   default=None)
     parser.add_argument("--data_dir",              default="data")
     parser.add_argument("--output_dir",            default="outputs")
@@ -1263,10 +1274,14 @@ def main():
     parser.add_argument("--lounge_capacity",       type=int,   default=5)
     args = parser.parse_args()
 
-    pipeline = CampusInferencePipeline(
-        face_model_path=args.face_model,
-        person_model_path=args.person_model,
-    )
+    try:
+        pipeline = CampusInferencePipeline(
+            face_model_path=args.face_model,
+            person_model_path=args.person_model,
+            device=args.device,
+        )
+    except RuntimeError as exc:
+        parser.exit(1, f"{exc}\n")
 
     data_dir   = os.path.abspath(args.data_dir)
     out_dir    = os.path.abspath(args.output_dir)

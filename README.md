@@ -120,14 +120,18 @@ The original 4 retail use cases (shoplifting, queue management, billing counter,
 python3 retail_inference.py --usecase all
 ```
 
-#campus 
+## Campus inference on the NVIDIA RTX 5060
 
+Start in the project virtual environment with the dependencies above installed. Check
+that `nvidia-smi` lists the RTX 5060, then replace the CPU PyTorch wheels with the
+[CUDA 12.8 builds for Blackwell](https://pytorch.org/blog/pytorch-2-7/).
 
-# Campus Use Case 2 — Property Damage
-python3 campus_inference.py --usecase 2
+```bash
+python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128
+python -c "import torch; print(torch.cuda.get_device_name(0)); print(torch.ones(1, device='cuda:0'))"
+python campus_inference.py --usecase all
+```
 
-# Campus Use Case 3 — Corridor Monitoring
-python3 campus_inference.py --usecase 3
-
-# Campus Use Case 4 — Hostel Monitoring
-python3 campus_inference.py --usecase 4
+Campus defaults to `cuda:0` for both YOLO models. Use `--usecase 1`, `2`, `3`, or
+`4` to run a single use case, and `--device cpu` to run on the CPU.
+Reinstalling `requirements.txt` restores the CPU PyTorch wheels.
