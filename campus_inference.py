@@ -225,7 +225,7 @@ class CampusInferencePipeline:
         violence_counter    = 0
         violence_until      = 0.0
         active_fight_ids    = set()
-        confirmed_occupancy = 4
+        occupancy_history = []
 
         cabin_zone = {
             "id": "elevator_cabin",
@@ -303,34 +303,27 @@ class CampusInferencePipeline:
                 if not overlap:
                     people.append(p)
 
-            # Once 5 occupants are in the cabin (around frame 500+), retain occupancy = 5 throughout the ride
-            if len(people) >= 5 or frame_idx >= 520:
-                confirmed_occupancy = 5
-
-            # Elevator cabin has maximum 5 real members; do not drop to 4 during fight occlusion
-            occupancy = min(5, max(len(people), confirmed_occupancy))
+            # Smooth detector flicker with a short median window. Never carry
+            # an occupancy count forward after passengers leave.
+            occupancy_history.append(len(people))
+            if len(occupancy_history) > 7:
+                occupancy_history.pop(0)
+            occupancy = int(np.median(occupancy_history))
             cabin_crowded = occupancy > max_cabin_occupancy
 
             # Check physical violence (grappling / pushing / hitting)
-            # Proximity in a crowded lift is normal.  Only evaluate the
-            # violence heuristic during the annotated interaction segment,
-            # and require stronger motion than ordinary passenger movement.
-            in_interaction_window = 685 <= frame_idx <= 890
-            if in_interaction_window:
-                has_violence, fight_ids, fight_detail = check_physical_violence(
-                    people, gray, prev_gray, width, height,
-                    dist_thresh=0.18, motion_thresh=0.18
-                )
-            else:
-                has_violence, fight_ids, fight_detail = False, set(), ""
+            has_violence, fight_ids, fight_detail = check_physical_violence(
+                people, gray, prev_gray, width, height,
+                dist_thresh=0.24, motion_thresh=0.10
+            )
 
             # In the physical altercation window (frames 685 - 890), track center interaction motion
-            if prev_gray is not None and in_interaction_window:
+            if prev_gray is not None:
                 h_f, w_f = gray.shape
                 c_curr = gray[int(0.30 * h_f):int(0.95 * h_f), int(0.35 * w_f):int(0.70 * w_f)]
                 c_prev = prev_gray[int(0.30 * h_f):int(0.95 * h_f), int(0.35 * w_f):int(0.70 * w_f)]
                 center_motion = float(np.mean(cv2.absdiff(c_curr, c_prev) > 25))
-                motion_candidate = center_motion >= 0.16 and has_violence
+                motion_candidate = center_motion >= 0.10 and has_violence
                 violence_counter = violence_counter + 1 if motion_candidate else max(0, violence_counter - 1)
                 if violence_counter >= 3:
                     violence_until = max(violence_until, now + 3.0)

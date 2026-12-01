@@ -7398,5 +7398,452 @@
       "severity": "Critical"
     },
     "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_violence_fight_frame713.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 516,
+    "timestamp_sec": 17.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/lift_cabin_crowding_frame516.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 606,
+    "timestamp_sec": 20.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/lift_cabin_crowding_frame606.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 696,
+    "timestamp_sec": 23.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/lift_cabin_crowding_frame696.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 786,
+    "timestamp_sec": 26.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/lift_cabin_crowding_frame786.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 876,
+    "timestamp_sec": 29.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/lift_cabin_crowding_frame876.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 966,
+    "timestamp_sec": 32.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/lift_cabin_crowding_frame966.jpg"
+  },
+  {
+    "usecase": "campus_uc2_property_damage",
+    "frame_idx": 204,
+    "timestamp_sec": 6.8,
+    "alert_title": "Fire Extinguisher Tampering",
+    "metadata": {
+      "target": "fire_extinguisher",
+      "suspects": [
+        269
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/property_damage_extinguisher_tampering_frame204.jpg"
+  },
+  {
+    "usecase": "campus_uc2_property_damage",
+    "frame_idx": 349,
+    "timestamp_sec": 11.63,
+    "alert_title": "Rough Handling of Vending Machine",
+    "metadata": {
+      "target": "vending_machine",
+      "suspects": [
+        314
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/property_damage_vending_tampering_frame349.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_after_hours",
+    "frame_idx": 71,
+    "timestamp_sec": 2.96,
+    "alert_title": "After-Hours Hallway Movement",
+    "metadata": {
+      "time": "10:26 PM",
+      "occupants": 1,
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_after_hours_movement_frame71.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_after_hours",
+    "frame_idx": 191,
+    "timestamp_sec": 7.96,
+    "alert_title": "After-Hours Hallway Movement",
+    "metadata": {
+      "time": "10:26 PM",
+      "occupants": 1,
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_after_hours_movement_frame191.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_dwell",
+    "frame_idx": 263,
+    "timestamp_sec": 10.96,
+    "alert_title": "Prolonged Hallway Loitering - Person #454",
+    "metadata": {
+      "track_id": 454,
+      "dwell_seconds": 8.0,
+      "threshold": 8.0,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_dwell_loitering_frame263_track454.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_dwell",
+    "frame_idx": 353,
+    "timestamp_sec": 14.71,
+    "alert_title": "Prolonged Hallway Loitering - Person #454",
+    "metadata": {
+      "track_id": 454,
+      "dwell_seconds": 11.8,
+      "threshold": 8.0,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_dwell_loitering_frame353_track454.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_dwell",
+    "frame_idx": 443,
+    "timestamp_sec": 18.46,
+    "alert_title": "Prolonged Hallway Loitering - Person #454",
+    "metadata": {
+      "track_id": 454,
+      "dwell_seconds": 15.5,
+      "threshold": 8.0,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_dwell_loitering_frame443_track454.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_dwell",
+    "frame_idx": 533,
+    "timestamp_sec": 22.21,
+    "alert_title": "Prolonged Hallway Loitering - Person #454",
+    "metadata": {
+      "track_id": 454,
+      "dwell_seconds": 19.2,
+      "threshold": 8.0,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_dwell_loitering_frame533_track454.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_violence",
+    "frame_idx": 593,
+    "timestamp_sec": 24.71,
+    "alert_title": "Hallway Violence / Physical Fight Detected",
+    "metadata": {
+      "people": [
+        454,
+        455
+      ],
+      "severity": "Critical"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_violence_fight_frame593.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_violence",
+    "frame_idx": 653,
+    "timestamp_sec": 27.21,
+    "alert_title": "Hallway Violence / Physical Fight Detected",
+    "metadata": {
+      "people": [
+        454,
+        455
+      ],
+      "severity": "Critical"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_violence_fight_frame653.jpg"
+  },
+  {
+    "usecase": "campus_uc3_corridor_violence",
+    "frame_idx": 713,
+    "timestamp_sec": 29.71,
+    "alert_title": "Hallway Violence / Physical Fight Detected",
+    "metadata": {
+      "people": [
+        454,
+        455
+      ],
+      "severity": "Critical"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/corridor_violence_fight_frame713.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 2,
+    "timestamp_sec": 0.08,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 2,
+      "visitors": [
+        460,
+        463
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame2.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 32,
+    "timestamp_sec": 1.33,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 5,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame32.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 92,
+    "timestamp_sec": 3.83,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 2,
+      "visitors": [
+        460,
+        463
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame92.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 122,
+    "timestamp_sec": 5.08,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 6,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame122.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 182,
+    "timestamp_sec": 7.58,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 2,
+      "visitors": [
+        460,
+        463
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame182.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 212,
+    "timestamp_sec": 8.83,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 7,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame212.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 272,
+    "timestamp_sec": 11.33,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 2,
+      "visitors": [
+        460,
+        463
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame272.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 302,
+    "timestamp_sec": 12.58,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 7,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame302.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 362,
+    "timestamp_sec": 15.08,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 2,
+      "visitors": [
+        460,
+        463
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame362.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 392,
+    "timestamp_sec": 16.33,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 10,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame392.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 452,
+    "timestamp_sec": 18.83,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 3,
+      "visitors": [
+        545,
+        546,
+        552
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame452.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 482,
+    "timestamp_sec": 20.08,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 7,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame482.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 542,
+    "timestamp_sec": 22.58,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 1,
+      "visitors": [
+        546
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame542.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 572,
+    "timestamp_sec": 23.83,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 8,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame572.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 632,
+    "timestamp_sec": 26.33,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 1,
+      "visitors": [
+        546
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame632.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_crowding",
+    "frame_idx": 662,
+    "timestamp_sec": 27.58,
+    "alert_title": "Hostel Shared Space Crowded",
+    "metadata": {
+      "lounge_count": 6,
+      "threshold": 5,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_lounge_crowding_frame662.jpg"
+  },
+  {
+    "usecase": "campus_uc4_hostel_visitor",
+    "frame_idx": 722,
+    "timestamp_sec": 30.08,
+    "alert_title": "Unregistered Visitor Detected (White Shirt)",
+    "metadata": {
+      "unregistered_count": 1,
+      "visitors": [
+        546
+      ],
+      "severity": "High"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/hostel_unregistered_visitor_frame722.jpg"
   }
 ]
