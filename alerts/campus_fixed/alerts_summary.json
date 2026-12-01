@@ -1,0 +1,74 @@
+[
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 516,
+    "timestamp_sec": 17.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/campus_fixed/lift_cabin_crowding_frame516.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 606,
+    "timestamp_sec": 20.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/campus_fixed/lift_cabin_crowding_frame606.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 696,
+    "timestamp_sec": 23.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/campus_fixed/lift_cabin_crowding_frame696.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 786,
+    "timestamp_sec": 26.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/campus_fixed/lift_cabin_crowding_frame786.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 876,
+    "timestamp_sec": 29.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/campus_fixed/lift_cabin_crowding_frame876.jpg"
+  },
+  {
+    "usecase": "campus_uc1_lift_crowding",
+    "frame_idx": 966,
+    "timestamp_sec": 32.2,
+    "alert_title": "Elevator Cabin Crowded",
+    "metadata": {
+      "occupancy": 5,
+      "capacity_limit": 4,
+      "severity": "Medium"
+    },
+    "snapshot_path": "/home/wgtech/Downloads/Retail_inference/alerts/campus_fixed/lift_cabin_crowding_frame966.jpg"
+  }
+]

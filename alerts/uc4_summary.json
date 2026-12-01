@@ -1,0 +1,10 @@
+{
+  "usecase": "uc4_outside_crowd_monitoring",
+  "video": "usecase -4 outside_v.mp4",
+  "output": "outputs/uc4_outside_crowd.mp4",
+  "total_frames_processed": 903,
+  "peak_count": 8,
+  "at_entrance_final": 2,
+  "total_crowd_alerts": 0,
+  "alert_events": []
+}

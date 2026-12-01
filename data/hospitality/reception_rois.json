@@ -1,0 +1,46 @@
+[
+  {
+    "id": "reception_staff",
+    "name": "Staff Area",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.597917,
+      "y1": 0.258333,
+      "x2": 0.914062,
+      "y2": 0.65463
+    }
+  },
+  {
+    "id": "service_desk",
+    "name": "Reception Desk",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.306771,
+      "y1": 0.362963,
+      "x2": 0.630729,
+      "y2": 0.839815
+    }
+  },
+  {
+    "id": "queue_waiting",
+    "name": "Queue / Waiting Area",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.00625,
+      "y1": 0.392593,
+      "x2": 0.3875,
+      "y2": 0.886111
+    }
+  },
+  {
+    "id": "sofa_skipped",
+    "name": "Sofa Area (excluded)",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.015104,
+      "y1": 0.158333,
+      "x2": 0.233333,
+      "y2": 0.457407
+    }
+  }
+]

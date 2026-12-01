@@ -1,0 +1,62 @@
+[
+  {
+    "id": "table_1",
+    "name": "Table 1 (Front Left)",
+    "type": "rectangle",
+    "seats": 4,
+    "coordinates": {
+      "x1": 0.0109,
+      "y1": 0.6176,
+      "x2": 0.3792,
+      "y2": 0.9843
+    }
+  },
+  {
+    "id": "table_2",
+    "name": "Table 2 (Center Dining)",
+    "type": "rectangle",
+    "seats": 6,
+    "coordinates": {
+      "x1": 0.3906,
+      "y1": 0.2574,
+      "x2": 0.6167,
+      "y2": 0.5713
+    }
+  },
+  {
+    "id": "table_3",
+    "name": "Table 3 (Front Right)",
+    "type": "rectangle",
+    "seats": 4,
+    "coordinates": {
+      "x1": 0.6417,
+      "y1": 0.5704,
+      "x2": 1.0,
+      "y2": 1.0
+    }
+  },
+  {
+    "id": "table_4",
+    "name": "Table 4 (Back Left)",
+    "type": "rectangle",
+    "seats": 6,
+    "coordinates": {
+      "x1": 0.6734,
+      "y1": 0.4241,
+      "x2": 0.8531,
+      "y2": 0.5241
+    }
+  },
+  {
+    "id": "table_5",
+    "name": "Table 5 (Back Right)",
+    "type": "rectangle",
+    "seats": 4,
+    "coordinates": {
+      "x1": 0.65,
+      "y1": 0.56,
+      "x2": 0.9,
+      "y2": 0.62
+    }
+  }
+]

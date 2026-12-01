@@ -17,18 +17,8 @@ __pycache__/
 dist/
 build/
 
-# Large local media, model weights, and generated inference artifacts
-*.mp4
-*.avi
-*.mov
-*.mkv
-*.pt
-*.onnx
-data/
-outputs/
-alerts/
-scratch/
-old/
+
+
 
 # Local editor/OS files
 .vscode/

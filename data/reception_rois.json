@@ -1,0 +1,35 @@
+[
+  {
+    "id": "reception_staff",
+    "name": "Staff Area",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.8115,
+      "y1": 0.1065,
+      "x2": 1.0,
+      "y2": 0.4981
+    }
+  },
+  {
+    "id": "service_desk",
+    "name": "Reception Desk",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.5234,
+      "y1": 0.0981,
+      "x2": 0.7786,
+      "y2": 0.7954
+    }
+  },
+  {
+    "id": "queue_waiting",
+    "name": "Queue / Waiting Area",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.2516,
+      "y1": 0.1157,
+      "x2": 0.5182,
+      "y2": 0.6852
+    }
+  }
+]
