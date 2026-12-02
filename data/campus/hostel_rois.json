@@ -1,0 +1,46 @@
+[
+  {
+    "id": "entry_door",
+    "name": "Entry / Exit Door",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.1812,
+      "y1": 0.2333,
+      "x2": 0.4906,
+      "y2": 0.6958
+    }
+  },
+  {
+    "id": "reception_desk",
+    "name": "Students near Reception Area",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.6844,
+      "y1": 0.3861,
+      "x2": 0.9359,
+      "y2": 1.0
+    }
+  },
+  {
+    "id": "reception_staff",
+    "name": "Reception Staff Area",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.8234,
+      "y1": 0.5139,
+      "x2": 0.9031,
+      "y2": 0.8708
+    }
+  },
+  {
+    "id": "common_area",
+    "name": "Common Area - Sofa / Seating",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.5297,
+      "y1": 0.2153,
+      "x2": 0.7742,
+      "y2": 0.3903
+    }
+  }
+]

@@ -19,7 +19,7 @@ GREEN = (0, 255, 0)     # Queue / Waiting Area
 WHITE = (255, 255, 255)
 
 
-def draw_rois_interactive(video_path, output_path, frame_idx=150):
+def draw_rois_interactive(video_path, output_path, frame_idx=150, roi_specs=None):
     if not os.path.exists(video_path):
         raise FileNotFoundError(f"Video not found: {video_path}")
 
@@ -40,14 +40,14 @@ def draw_rois_interactive(video_path, output_path, frame_idx=150):
         raise RuntimeError(f"Failed to read frame from {video_path}")
 
     height, width = frame.shape[:2]
-    roi_specs = [
+    roi_specs = roi_specs or [
         ("Staff Area", "reception_staff", GOLD),
         ("Reception Desk", "service_desk", CYAN),
         ("Queue / Waiting Area", "queue_waiting", GREEN),
     ]
 
     print("\n" + "=" * 60)
-    print("      INTERACTIVE RECEPTION ROI CONFIGURATION")
+    print("      INTERACTIVE ROI CONFIGURATION")
     print("=" * 60)
     print("Instructions:")
     print(" 1. A window will appear for each zone.")

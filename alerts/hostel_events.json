@@ -1,0 +1,44 @@
+[
+  {
+    "time": 0.5,
+    "event": "entry",
+    "track_id": 4,
+    "frame_idx": 12,
+    "method": "doorway_motion"
+  },
+  {
+    "time": 2.583,
+    "event": "exit",
+    "track_id": 8,
+    "frame_idx": 62,
+    "method": "boundary_crossing"
+  },
+  {
+    "time": 10.208,
+    "event": "exit",
+    "track_id": 1,
+    "frame_idx": 245,
+    "method": "boundary_crossing"
+  },
+  {
+    "time": 11.417,
+    "event": "entry",
+    "track_id": 1,
+    "frame_idx": 274,
+    "method": "boundary_crossing"
+  },
+  {
+    "time": 11.5,
+    "event": "entry",
+    "track_id": 21,
+    "frame_idx": 276,
+    "method": "boundary_crossing"
+  },
+  {
+    "time": 20.833,
+    "event": "entry",
+    "track_id": 71,
+    "frame_idx": 500,
+    "method": "boundary_crossing"
+  }
+]

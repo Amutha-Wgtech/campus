@@ -1,0 +1,24 @@
+[
+  {
+    "id": "vending_machine",
+    "name": "Vending Machine",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.3187,
+      "y1": 0.45,
+      "x2": 0.482,
+      "y2": 0.8264
+    }
+  },
+  {
+    "id": "fire_extinguisher",
+    "name": "Fire Extinguisher",
+    "type": "rectangle",
+    "coordinates": {
+      "x1": 0.5172,
+      "y1": 0.3847,
+      "x2": 0.5852,
+      "y2": 0.5972
+    }
+  }
+]

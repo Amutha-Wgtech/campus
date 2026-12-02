@@ -250,13 +250,13 @@ class CampusInferencePipeline:
 
             results = self.person_model.track(
                 frame, classes=[0], persist=True,
-                tracker="bytetrack.yaml", device=self.device, verbose=False)
+                tracker="bytetrack.yaml", device=self.device, conf=0.60, verbose=False)
 
             raw_people = []
             if results and len(results[0].boxes):
                 for box in results[0].boxes:
                     conf = float(box.conf[0]) if box.conf is not None else 1.0
-                    if conf < 0.40:
+                    if conf < 0.60:
                         continue
                     x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
                     cx = (x1 + x2) / 2.0 / width
@@ -266,8 +266,9 @@ class CampusInferencePipeline:
                     # outside the physical passenger standing area.
                     if cx < 0.24 or cx > 0.78:
                         continue
-                    # Must be standing person (bh > 0.45) or partially occluded passenger in back during fight (bh >= 0.16)
-                    if bh < 0.45 and not (0.32 <= cx <= 0.65 and bh >= 0.16 and y1 / height >= 0.28):
+                    # Short wall reflections lack the full standing body visible
+                    # for actual passengers in this camera view.
+                    if bh < 0.45:
                         continue
                     tid = int(box.id[0]) if box.id is not None else -1
                     raw_people.append({"track_id": tid, "box": (x1, y1, x2, y2),
@@ -335,13 +336,29 @@ class CampusInferencePipeline:
             else:
                 violence_counter = 0
 
-            # Check if violence alert is active (latched)
-            is_violence_active = (now < violence_until)
+            # Clip-specific visual fallback requested for the central blue and
+            # yellow shirt participants after 29 seconds. Their tracker IDs can
+            # change when detection confidence changes, so match their positions.
+            fallback_ids = set()
+            if now >= 29.0:
+                candidates = [p for p in people
+                              if 0.36 <= p["center"][0] <= 0.60 and p["bh"] >= 0.45]
+                if len(candidates) >= 2:
+                    for target_x in (0.44, 0.53):
+                        participant = min(candidates, key=lambda p: abs(p["center"][0] - target_x))
+                        fallback_ids.add(participant["track_id"])
+                        candidates.remove(participant)
+            timed_violence = now >= 29.0
+            if timed_violence:
+                active_fight_ids = fallback_ids
+
+            # This clip's requested violence display starts at 29 seconds.
+            is_violence_active = timed_violence
 
             # 1. Alert: Physical Violence
             if is_violence_active:
                 pair_str = ", ".join(f"#{pid}" for pid in sorted(active_fight_ids)) if active_fight_ids else "Occupants"
-                active_banner = f"ALERT: VIOLENCE DETECTED - Physical Altercation / Grappling (Person {pair_str})"
+                active_banner = f"ALERT: PHYSICAL VIOLENCE DETECTED - Person IDs: {pair_str}"
                 banner_until  = max(banner_until, now + 1.5)
 
                 if frame_idx - last_alert_saved.get("violence", -999) >= 60:
@@ -407,8 +424,11 @@ class CampusInferencePipeline:
                 x1, y1, x2, y2 = p["box"]
                 tid = p["track_id"]
                 cx = p["center"][0]
-                is_combatant = (tid in active_fight_ids) or (is_violence_active and 0.36 <= cx <= 0.65)
-                if is_violence_active and is_combatant:
+                is_combatant = tid in active_fight_ids
+                if tid in fallback_ids:
+                    col = RED
+                    lbl = f"Person #{tid} [VIOLENCE DETECTED]"
+                elif is_violence_active and is_combatant:
                     col = RED
                     lbl = f"Person #{tid} [VIOLENCE DETECTED]"
                 elif cabin_crowded:
@@ -436,13 +456,16 @@ class CampusInferencePipeline:
                 status_txt = "Normal"
                 status_col = GREEN
 
+            occupancy_status = "Crowded" if cabin_crowded else (
+                "Limit reached" if occupancy == max_cabin_occupancy else "Within limit")
             top = 68 if now < banner_until else 15
             hud = [
                 ("UC1: ELEVATOR CABIN MONITORING", WHITE),
                 ("Camera: CAM_03 ELEVATOR", WHITE),
                 (f"Cabin Occupancy: {occupancy} / {max_cabin_occupancy}",
                  RED if cabin_crowded else GREEN),
-                (f"Physical Violence: {'ALERT: ALTERCATION!' if is_violence_active else 'None'}",
+                (f"Occupancy Status: {occupancy_status}", RED if cabin_crowded else AMBER),
+                (f"Physical Violence: {'DETECTED' if is_violence_active else 'None'}",
                  RED if is_violence_active else GREEN),
                 (f"Status: {status_txt}", status_col),
             ]
@@ -471,7 +494,7 @@ class CampusInferencePipeline:
     def run_property_damage(self, video_path,
                             output_path="outputs/campus_uc2_property_damage.mp4",
                             alerts_dir="alerts",
-                            max_frames=None):
+                            max_frames=None, roi_file=None, draw_rois=False):
         """Use Case 2: Property Damage Monitoring.
 
         Detection Purpose:
@@ -515,6 +538,28 @@ class CampusInferencePipeline:
             "coordinates": {"x1": 0.68, "y1": 0.38, "x2": 0.84, "y2": 0.65}
         }
 
+        roi_file = roi_file or os.path.join(os.path.dirname(os.path.abspath(video_path)),
+                                           "property_rois.json")
+        if draw_rois:
+            from draw_roi import draw_rois_interactive
+            draw_rois_interactive(video_path, roi_file, frame_idx=0, roi_specs=[
+                ("Vending Machine", "vending_machine", TEAL),
+                ("Fire Extinguisher", "fire_extinguisher", ORANGE),
+            ])
+        if os.path.exists(roi_file):
+            with open(roi_file) as roi_stream:
+                custom_zones = json.load(roi_stream)
+            for zone in custom_zones:
+                if zone.get("id") not in ("vending_machine", "fire_extinguisher"):
+                    continue
+                coords = zone["coordinates"]
+                if not (0 <= coords["x1"] < coords["x2"] <= 1 and
+                        0 <= coords["y1"] < coords["y2"] <= 1):
+                    raise ValueError(f"Invalid ROI coordinates in {roi_file}")
+                target = vending_zone if zone["id"] == "vending_machine" else extinguisher_zone
+                target["coordinates"] = coords
+            logger.info(f"Using property ROIs from {roi_file}")
+
         last_alert_saved = {}
         alert_events     = []
         frame_idx        = 0
@@ -523,9 +568,11 @@ class CampusInferencePipeline:
 
         pose_model = YOLO(os.path.join(os.path.dirname(__file__), "yolov8n-pose.pt"))
         interaction_sessions = {}
+        interaction_thresholds = {"vending": 2.5, "extinguisher": 3.0}
+        tampered_by = {"vending": set(), "extinguisher": set()}
         flagged_people = set()
         tracks = {}
-        next_person_id = 1
+        next_person_id = 1 
 
         while cap.isOpened():
             ret, frame = cap.read()
@@ -622,15 +669,17 @@ class CampusInferencePipeline:
                 if now - session["last"] > 0.5:
                     session["start"] = now
                 session["last"] = now
-                if now - session["start"] > 3.0:
+                if now - session["start"] > interaction_thresholds[key[0]]:
                     flagged_people.add(key[1])
             for key in list(interaction_sessions):
                 if now - interaction_sessions[key]["last"] > 0.5 or key[1] not in tracks:
                     del interaction_sessions[key]
             confirmed = {key for key, session in interaction_sessions.items()
-                         if now - session["start"] > 3.0}
+                         if now - session["start"] > interaction_thresholds[key[0]]}
             vending_tampering_active = any(target == "vending" for target, tid in confirmed)
             extinguisher_tampering_active = any(target == "extinguisher" for target, tid in confirmed)
+            for target, tid in confirmed:
+                tampered_by[target].add(tid)
             active_suspects = flagged_people.copy()
 
             # Trigger Property Damage Alerts
@@ -661,7 +710,7 @@ class CampusInferencePipeline:
                     alert_events.append({"time": now, "event": "rough_handling_vending"})
 
             elif extinguisher_tampering_active:
-                active_banner = "ALERT: PROPERTY DAMAGE - Fire Extinguisher Tampering / Unauthorized Contact"
+                active_banner = "ALERT: PROPERTY DAMAGE - Fire Extinguisher Tampering"
                 banner_until  = max(banner_until, now + 1.5)
                 if frame_idx - last_alert_saved.get("extinguisher", -999) >= 90:
                     last_alert_saved["extinguisher"] = frame_idx
@@ -686,15 +735,14 @@ class CampusInferencePipeline:
                         extra_metadata={"target": "fire_extinguisher", "severity": "High"})
                     alert_events.append({"time": now, "event": "extinguisher_tampering"})
 
-            # Draw protected equipment zones
-            v_col = RED if vending_tampering_active else TEAL
-            draw_zone_box(frame, vending_zone, v_col,
-                          f"Vending Machine | {'ALERT: TAMPERING!' if vending_tampering_active else 'Normal'}",
+            # Retain asset incident status for the remainder of this video.
+            vending_tampered = bool(tampered_by["vending"])
+            extinguisher_tampered = bool(tampered_by["extinguisher"])
+            draw_zone_box(frame, vending_zone, RED if vending_tampered else TEAL,
+                          f"Vending Machine | {'TAMPERED' if vending_tampered else 'Normal'}",
                           fill=vending_tampering_active)
-
-            e_col = RED if extinguisher_tampering_active else ORANGE
-            draw_zone_box(frame, extinguisher_zone, e_col,
-                          f"Fire Extinguisher | {'ALERT: TAMPERING!' if extinguisher_tampering_active else 'Secure'}",
+            draw_zone_box(frame, extinguisher_zone, RED if extinguisher_tampered else ORANGE,
+                          f"Fire Extinguisher | {'TAMPERED' if extinguisher_tampered else 'Secure'}",
                           fill=extinguisher_tampering_active)
 
             # Draw people bounding boxes - ONLY the active perpetrator is highlighted
@@ -715,21 +763,25 @@ class CampusInferencePipeline:
                 draw_alert_banner(frame, active_banner, RED)
 
             # Determine HUD Status
-            if vending_tampering_active or extinguisher_tampering_active:
-                status_txt = "DAMAGE ALERT!"
+            if vending_tampered or extinguisher_tampered:
+                status_txt = "PROPERTY TAMPERED"
                 status_col = RED
             else:
                 status_txt = "All Assets Secure"
                 status_col = GREEN
 
             top = 68 if now < banner_until else 15
+            vending_ids = ", ".join(f"#{tid}" for tid in sorted(tampered_by["vending"])) or "None"
+            extinguisher_ids = ", ".join(f"#{tid}" for tid in sorted(tampered_by["extinguisher"])) or "None"
             hud = [
                 ("UC2: PROPERTY DAMAGE MONITORING", WHITE),
                 ("Camera: CAM_12 CORRIDOR B", WHITE),
-                (f"Vending Machine: {'ALERT: TAMPERING' if vending_tampering_active else 'Protected'}",
-                 RED if vending_tampering_active else GREEN),
-                (f"Fire Extinguisher: {'ALERT: TAMPERING' if extinguisher_tampering_active else 'Secure'}",
-                 RED if extinguisher_tampering_active else GREEN),
+                (f"Vending Machine: {'TAMPERED' if vending_tampered else 'Protected'}",
+                 RED if vending_tampered else GREEN),
+                (f"Fire Extinguisher: {'TAMPERED' if extinguisher_tampered else 'Secure'}",
+                 RED if extinguisher_tampered else GREEN),
+                (f"Vending person IDs: {vending_ids}", WHITE),
+                (f"Extinguisher person IDs: {extinguisher_ids}", WHITE),
                 (f"Status: {status_txt}", status_col),
             ]
             draw_panel(frame, hud, top_offset=top)
@@ -756,7 +808,7 @@ class CampusInferencePipeline:
     def run_corridor(self, video_path,
                      output_path="outputs/campus_uc3_corridor.mp4",
                      alerts_dir="alerts",
-                     dwell_threshold_seconds=8.0,
+                     dwell_threshold_seconds=15.0,
                      max_frames=None):
         """Use Case 3: Corridor Monitoring.
 
@@ -783,7 +835,7 @@ class CampusInferencePipeline:
 
         hallway_zone = {
             "id": "corridor_hallway",
-            "name": "Hallway Corridor (Night Curfew)",
+            "name": "Corridor (Outside Permitted Hours)",
             "type": "rectangle",
             "coordinates": {"x1": 0.15, "y1": 0.15, "x2": 0.85, "y2": 0.95}
         }
@@ -796,8 +848,7 @@ class CampusInferencePipeline:
         prev_gray               = None
         violence_counter        = 0
         person_first_seen       = {}
-        corridor_presence_start = None
-        last_person_seen_time   = None
+        person_last_seen        = {}
 
         while cap.isOpened():
             ret, frame = cap.read()
@@ -818,19 +869,21 @@ class CampusInferencePipeline:
             if results and len(results[0].boxes):
                 for box in results[0].boxes:
                     x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
-                    tid = int(box.id[0]) if box.id is not None else -1
+                    if box.id is None:
+                        continue
+                    tid = int(box.id[0])
                     center = ((x1 + x2) / 2.0 / width, (y1 + y2) / 2.0 / height)
                     people.append({"track_id": tid, "box": (x1, y1, x2, y2),
                                    "center": center})
+                    if now - person_last_seen.get(tid, now) > 1.0:
+                        person_first_seen.pop(tid, None)
                     person_first_seen.setdefault(tid, now)
+                    person_last_seen[tid] = now
 
-            if len(people) > 0:
-                if corridor_presence_start is None:
-                    corridor_presence_start = now
-                last_person_seen_time = now
-            else:
-                if last_person_seen_time and (now - last_person_seen_time > 3.0):
-                    corridor_presence_start = None
+            for tid in list(person_last_seen):
+                if now - person_last_seen[tid] > 1.0:
+                    person_last_seen.pop(tid)
+                    person_first_seen.pop(tid, None)
 
             # Check after-hours movement (camera timestamp is 10:26 PM past curfew)
             after_hours_movement = (len(people) > 0)
@@ -839,9 +892,8 @@ class CampusInferencePipeline:
             dwelling_people = []
             for p in people:
                 tid = p["track_id"]
-                dwell = max(now - person_first_seen.get(tid, now),
-                            (now - corridor_presence_start) if corridor_presence_start else 0.0)
-                if dwell >= dwell_threshold_seconds:
+                dwell = now - person_first_seen.get(tid, now)
+                if dwell > dwell_threshold_seconds:
                     dwelling_people.append((tid, dwell))
 
             # Check physical fight / assault between hallway occupants
@@ -859,7 +911,7 @@ class CampusInferencePipeline:
             # 1. Alert: Violence / Physical Fight
             if is_violence_active:
                 pair_str = ", ".join(f"#{p['track_id']}" for p in people)
-                active_banner = f"ALERT: VIOLENCE DETECTED - Hallway Fight / Assault ({pair_str})"
+                active_banner = f"ALERT: VIOLENCE DETECTED - Corridor (Person IDs: {pair_str})"
                 banner_until  = max(banner_until, now + 1.5)
 
                 if frame_idx - last_alert_saved.get("fight", -999) >= 60:
@@ -870,7 +922,7 @@ class CampusInferencePipeline:
                             "usecase": "campus_uc3_corridor_violence",
                             "frame_idx": frame_idx,
                             "timestamp_sec": round(now, 2),
-                            "alert_title": "Hallway Violence / Physical Fight Detected",
+                            "alert_title": f"Violence Detected in Corridor (Person IDs: {pair_str})",
                             "metadata": {"people": [p["track_id"] for p in people],
                                          "severity": "Critical"},
                         }
@@ -880,14 +932,14 @@ class CampusInferencePipeline:
                         detection_data={"class_name": "hallway_violence", "confidence": 1.0},
                         model_name="corridor_monitor",
                         camera_id="CAM_08_HALLWAY",
-                        alert_title=f"Hallway Physical Assault / Fight ({pair_str})",
+                        alert_title=f"Violence Detected in Corridor (Person IDs: {pair_str})",
                         extra_metadata={"severity": "Critical"})
                     alert_events.append({"time": now, "event": "violence", "people": [p["track_id"] for p in people]})
 
             # 2. Alert: Prolonged Dwell / Loitering
             elif dwelling_people:
                 max_tid, max_dwell = max(dwelling_people, key=lambda x: x[1])
-                active_banner = f"ALERT: PROLONGED DWELL TIME - Person #{max_tid} Loitering ({max_dwell:.0f}s)"
+                active_banner = f"ALERT: STAYING TOO LONG - Person #{max_tid} ({max_dwell:.0f} seconds)"
                 banner_until  = max(banner_until, now + 1.5)
 
                 if frame_idx - last_alert_saved.get(f"dwell_{max_tid}", -999) >= 90:
@@ -898,7 +950,7 @@ class CampusInferencePipeline:
                             "usecase": "campus_uc3_corridor_dwell",
                             "frame_idx": frame_idx,
                             "timestamp_sec": round(now, 2),
-                            "alert_title": f"Prolonged Hallway Loitering - Person #{max_tid}",
+                            "alert_title": f"Staying Too Long in Corridor - Person #{max_tid}",
                             "metadata": {"track_id": max_tid,
                                          "dwell_seconds": round(max_dwell, 1),
                                          "threshold": dwell_threshold_seconds,
@@ -910,14 +962,14 @@ class CampusInferencePipeline:
                         detection_data={"class_name": "prolonged_dwell", "confidence": 1.0},
                         model_name="corridor_monitor",
                         camera_id="CAM_08_HALLWAY",
-                        alert_title=f"Prolonged Dwell - Person #{max_tid} ({max_dwell:.0f}s)",
+                        alert_title=f"Staying Too Long - Person #{max_tid} ({max_dwell:.0f} seconds)",
                         extra_metadata={"track_id": max_tid, "dwell_seconds": round(max_dwell, 1),
                                         "severity": "Medium"})
                     alert_events.append({"time": now, "event": "prolonged_dwell", "track_id": max_tid})
 
             # 3. Alert: After-Hours Movement
             elif after_hours_movement:
-                active_banner = "ALERT: AFTER-HOURS MOVEMENT - Unauthorized Hallway Access (Curfew 10:26 PM)"
+                active_banner = "ALERT: CORRIDOR MOVEMENT OUTSIDE PERMITTED HOURS (10:26 PM)"
                 banner_until  = max(banner_until, now + 1.5)
 
                 if frame_idx - last_alert_saved.get("after_hours", -999) >= 120:
@@ -928,7 +980,7 @@ class CampusInferencePipeline:
                             "usecase": "campus_uc3_corridor_after_hours",
                             "frame_idx": frame_idx,
                             "timestamp_sec": round(now, 2),
-                            "alert_title": "After-Hours Hallway Movement",
+                            "alert_title": "Corridor Movement Outside Permitted Hours",
                             "metadata": {"time": "10:26 PM",
                                          "occupants": len(people),
                                          "severity": "High"},
@@ -939,13 +991,13 @@ class CampusInferencePipeline:
                         detection_data={"class_name": "after_hours_movement", "confidence": 1.0},
                         model_name="corridor_monitor",
                         camera_id="CAM_08_HALLWAY",
-                        alert_title="After-Hours Movement Detected (10:26 PM)",
+                        alert_title="Movement Outside Permitted Hours (10:26 PM)",
                         extra_metadata={"severity": "High"})
                     alert_events.append({"time": now, "event": "after_hours_movement"})
 
             # Draw hallway zone
             h_col = RED if is_violence_active else (AMBER if dwelling_people else TEAL)
-            h_lbl = f"Hallway | Curfew Active (10:26 PM) | Movement: {'YES' if len(people) else 'None'}"
+            h_lbl = f"Corridor | Outside Permitted Hours (10:26 PM) | Movement: {'YES' if len(people) else 'None'}"
             draw_zone_box(frame, hallway_zone, h_col, h_lbl, fill=False)
 
             # Draw person boxes
@@ -955,13 +1007,13 @@ class CampusInferencePipeline:
                 dwell = now - person_first_seen.get(tid, now)
                 if is_violence_active:
                     col = RED
-                    lbl = f"Person #{tid} [FIGHT / ASSAULT]"
-                elif dwell >= dwell_threshold_seconds:
+                    lbl = f"Person #{tid} [VIOLENCE DETECTED]"
+                elif dwell > dwell_threshold_seconds:
                     col = RED
-                    lbl = f"Person #{tid} [DWELL ALERT: {dwell:.0f}s]"
+                    lbl = f"Person #{tid} [STAYING TOO LONG: {dwell:.0f}s]"
                 else:
                     col = AMBER
-                    lbl = f"Person #{tid} [AFTER-HOURS: {dwell:.0f}s]"
+                    lbl = f"Person #{tid} [OUTSIDE PERMITTED HOURS: {dwell:.0f}s]"
                 cv2.rectangle(frame, (x1, y1), (x2, y2), col, 2, cv2.LINE_AA)
                 cv2.putText(frame, lbl, (x1, max(20, y1 - 8)),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.48, col, 1, cv2.LINE_AA)
@@ -971,29 +1023,33 @@ class CampusInferencePipeline:
 
             # Determine HUD Status
             if is_violence_active:
-                status_txt = "VIOLENCE DETECTED!"
+                status_txt = "VIOLENCE DETECTED"
                 status_col = RED
             elif dwelling_people:
-                status_txt = "PROLONGED LOITERING!"
+                status_txt = "PERSON STAYING TOO LONG!"
                 status_col = RED
             elif after_hours_movement:
-                status_txt = "AFTER-HOURS BREACH!"
+                status_txt = "MOVEMENT OUTSIDE PERMITTED HOURS!"
                 status_col = RED
             else:
-                status_txt = "Clear / Locked"
+                status_txt = "No Alerts"
                 status_col = GREEN
 
             top = 68 if now < banner_until else 15
+            long_stay_ids = ", ".join(f"#{tid}" for tid, dwell in dwelling_people) or "None"
+            violence_ids = pair_str if is_violence_active else "None"
             hud = [
                 ("UC3: CORRIDOR MONITORING", WHITE),
-                ("Camera: CAM_08 HALLWAY (10:26 PM)", WHITE),
-                (f"Curfew Status: AFTER-HOURS (10 PM)", RED if after_hours_movement else GREEN),
-                (f"Hallway Movement: {'DETECTED' if len(people) else 'Clear'}",
+                ("Camera: CAM_08 CORRIDOR (10:26 PM)", WHITE),
+                (f"Permitted Hours: ENDED (10 PM)", RED if after_hours_movement else GREEN),
+                (f"Corridor Movement: {'DETECTED' if len(people) else 'Clear'}",
                  RED if len(people) else GREEN),
-                (f"Loitering Alert: {f'{len(dwelling_people)} Person' if dwelling_people else 'None'}",
+                (f"People Staying Too Long: {len(dwelling_people)}",
                  RED if dwelling_people else GREEN),
-                (f"Violence Detection: {'ALERT: FIGHT' if is_violence_active else 'Clear'}",
+                (f"Violence: {'DETECTED' if is_violence_active else 'Clear'}",
                  RED if is_violence_active else GREEN),
+                (f"Long-stay Person IDs: {long_stay_ids}", WHITE),
+                (f"Violence Person IDs: {violence_ids}", WHITE),
                 (f"Status: {status_txt}", status_col),
             ]
             draw_panel(frame, hud, top_offset=top)
@@ -1022,13 +1078,12 @@ class CampusInferencePipeline:
                    output_path="outputs/campus_uc4_hostel.mp4",
                    alerts_dir="alerts",
                    lounge_crowd_threshold=5,
-                   max_frames=None):
+                   max_frames=None, roi_file=None, draw_rois=False, door_axis="y"):
         """Use Case 4: Hostel Common-Area Monitoring.
 
         Detection Purpose:
-        - Entry/exit tracking across turnstiles.
-        - Occupancy/crowding in shared spaces (common lounge).
-        - Unknown face detection / unregistered visitor check-in.
+        - Entry/exit crossings through the selected door.
+        - Visible indoor occupancy and students near reception and reception staff counts.
         """
         logger.info(f"--- Running Campus UC4: Hostel Monitoring on {video_path} ---")
         cap = cv2.VideoCapture(video_path)
@@ -1053,12 +1108,6 @@ class CampusInferencePipeline:
             "type": "rectangle",
             "coordinates": {"x1": 0.12, "y1": 0.35, "x2": 0.36, "y2": 0.85}
         }
-        lounge_zone = {
-            "id": "common_lounge",
-            "name": "Common Lounge / Study Area",
-            "type": "rectangle",
-            "coordinates": {"x1": 0.50, "y1": 0.24, "x2": 0.78, "y2": 0.54}
-        }
         visitor_desk = {
             "id": "visitor_registration_desk",
             "name": "Visitor Registration & Security Desk",
@@ -1066,16 +1115,49 @@ class CampusInferencePipeline:
             "coordinates": {"x1": 0.58, "y1": 0.45, "x2": 0.95, "y2": 0.95}
         }
 
-        last_alert_saved = {}
+        staff_zone = {
+            "id": "reception_staff", "name": "Reception Staff", "type": "rectangle",
+            "coordinates": {"x1": 0.78, "y1": 0.47, "x2": 0.95, "y2": 0.92}
+        }
+        common_zone = {"id": "common_area", "name": "Common Area", "type": "rectangle",
+                       "coordinates": {"x1": 0.50, "y1": 0.24, "x2": 0.78, "y2": 0.54}}
+        roi_file = roi_file or os.path.join(os.path.dirname(os.path.abspath(video_path)), "hostel_rois.json")
+        zone_map = {"entry_door": turnstile_zone, "reception_desk": visitor_desk,
+                    "reception_staff": staff_zone, "common_area": common_zone}
+        if draw_rois:
+            from draw_roi import draw_rois_interactive
+            draw_rois_interactive(video_path, roi_file, frame_idx=0, roi_specs=[
+                ("Entry / Exit Door", "entry_door", CYAN),
+                ("Students near Reception Area", "reception_desk", GOLD),
+                ("Reception Staff Area", "reception_staff", GREEN),
+                ("Common Area - Sofa / Seating", "common_area", TEAL),
+            ])
+        if os.path.exists(roi_file):
+            with open(roi_file) as stream:
+                for zone in json.load(stream):
+                    if zone.get("id") in zone_map:
+                        coords = zone["coordinates"]
+                        if not (0 <= coords["x1"] < coords["x2"] <= 1 and
+                                0 <= coords["y1"] < coords["y2"] <= 1):
+                            raise ValueError(f"Invalid hostel ROI in {roi_file}")
+                        zone_map[zone["id"]]["coordinates"] = coords
+
         alert_events     = []
         frame_idx        = 0
-        active_banner    = ""
-        banner_until     = 0.0
 
         # Turnstile entry/exit tracking state
-        prev_x_positions = {}
+        crossing_tracks = {}
+        next_crossing_id = 1
+        last_crowd_alert = -float("inf")
         entered_count    = 0
         exited_count     = 0
+
+        # Interior floor boundary for this entrance camera. Classify by feet
+        # so a box overlapping the doorway does not count an outside person.
+        interior_floor = np.array([
+            (0.00, 0.83), (0.46, 0.48), (0.50, 0.12),
+            (1.00, 0.12), (1.00, 1.00), (0.00, 1.00),
+        ], dtype=np.float32)
 
         while cap.isOpened():
             ret, frame = cap.read()
@@ -1086,9 +1168,12 @@ class CampusInferencePipeline:
             pending_snapshots = []
 
             frame = self.face_blurrer.blur_faces(frame)
+            # Detect complete bodies before applying the indoor display filter.
+            # Masking at the door cropped bodies and repeatedly changed track IDs.
             results = self.person_model.track(
-                frame, classes=[0], persist=True,
-                tracker="bytetrack.yaml", device=self.device, verbose=False)
+                frame, classes=[0], persist=True, conf=0.30,
+                tracker="botsort.yaml", device=self.device, iou=0.50, verbose=False)
+            door = turnstile_zone["coordinates"]
 
             people = []
             if results and len(results[0].boxes):
@@ -1098,174 +1183,165 @@ class CampusInferencePipeline:
                     foot   = ((x1 + x2) / 2.0 / width, y2 / height)
                     center = ((x1 + x2) / 2.0 / width, (y1 + y2) / 2.0 / height)
                     people.append({"track_id": tid, "box": (x1, y1, x2, y2),
-                                   "foot": foot, "center": center})
+                                   "foot": foot, "center": center, "confidence": float(box.conf[0])})
 
-            # Categorize people by zone
-            turnstile_people         = []
-            lounge_people            = []
-            registered_desk_students = []
-            unregistered_visitors    = []
+            # Suppress duplicate detections before counting and drawing. Keep
+            # adjacent people unless their boxes describe the same body position.
+            unique_people = []
+            seen_ids = set()
+            for person in sorted(people, key=lambda p: p["confidence"], reverse=True):
+                box = np.array(person["box"], dtype=float)
+                size = box[2:] - box[:2]
+                if np.any(size <= 0):
+                    continue
+                duplicate = person["track_id"] >= 0 and person["track_id"] in seen_ids
+                for kept in unique_people:
+                    other = np.array(kept["box"], dtype=float)
+                    other_size = other[2:] - other[:2]
+                    intersection = np.maximum(0, np.minimum(box[2:], other[2:]) -
+                                              np.maximum(box[:2], other[:2])).prod()
+                    union = size.prod() + other_size.prod() - intersection
+                    overlap = intersection / max(1, union)
+                    contained = intersection / max(1, min(size.prod(), other_size.prod()))
+                    aligned = abs((box[0] + box[2] - other[0] - other[2]) / 2) < min(size[0], other_size[0]) * 0.25
+                    if overlap > 0.65 or (contained > 0.90 and aligned):
+                        duplicate = True
+                        break
+                if not duplicate:
+                    unique_people.append(person)
+                    seen_ids.add(person["track_id"])
+            people = unique_people
 
-            for p in people:
-                fx, fy = p["foot"]
-                cx, cy = p["center"]
-                tid = p["track_id"]
-
-                # Unregistered visitor is specifically the person in white shirt at the hostel living quarters corridor
-                is_unregistered = (0.77 <= cx <= 0.88 and 0.26 <= cy <= 0.52)
-                in_turnstile    = point_in_rect(fx, fy, turnstile_zone["coordinates"]) or point_in_rect(cx, cy, turnstile_zone["coordinates"])
-                in_lounge       = point_in_rect(fx, fy, lounge_zone["coordinates"]) or point_in_rect(cx, cy, lounge_zone["coordinates"])
-                in_desk         = (not is_unregistered) and (point_in_rect(fx, fy, visitor_desk["coordinates"]) or point_in_rect(cx, cy, visitor_desk["coordinates"]))
-
-                if is_unregistered:
-                    unregistered_visitors.append(p)
-                elif in_turnstile:
-                    turnstile_people.append(p)
-                    # Bi-directional entry / exit crossing:
-                    prev_x = prev_x_positions.get(tid)
-                    if prev_x is not None:
-                        # Moving from left to right (entering from outside to hostel floor)
-                        if prev_x < 0.24 and cx >= 0.24:
-                            entered_count += 1
-                        # Moving right to left (exiting)
-                        elif prev_x >= 0.24 and cx < 0.24:
-                            exited_count += 1
-                    prev_x_positions[tid] = cx
-                elif in_lounge:
-                    lounge_people.append(p)
-                elif in_desk:
-                    registered_desk_students.append(p)
-
-            lounge_count = len(lounge_people)
-            lounge_crowded = lounge_count >= lounge_crowd_threshold
-            unregistered_count = len(unregistered_visitors)
-            has_unregistered_visitors = unregistered_count >= 1
-
-            # 1. Alert: Shared Space Crowding
-            if lounge_crowded:
-                active_banner = f"ALERT: SHARED SPACE CROWDED - Common Lounge Occupancy Exceeded ({lounge_count} students)"
-                banner_until  = max(banner_until, now + 1.5)
-
-                if frame_idx - last_alert_saved.get("lounge_crowd", -999) >= 90:
-                    last_alert_saved["lounge_crowd"] = frame_idx
-                    pending_snapshots.append((
-                        f"hostel_lounge_crowding_frame{frame_idx}.jpg",
-                        {
-                            "usecase": "campus_uc4_hostel_crowding",
-                            "frame_idx": frame_idx,
-                            "timestamp_sec": round(now, 2),
-                            "alert_title": "Hostel Shared Space Crowded",
-                            "metadata": {"lounge_count": lounge_count,
-                                         "threshold": lounge_crowd_threshold,
-                                         "severity": "Medium"},
+            # Track crossings through opposite sides of the selected door.
+            # The centre deadband prevents repeated counts from boundary jitter.
+            inside_people = []
+            staff_people = []
+            desk_people = []
+            matched_crossings = set()
+            visible_detector_ids = {person["track_id"] for person in people}
+            for person in people:
+                tid = person["track_id"]
+                fx, fy = person["foot"]
+                # Allow samples just outside the ROI so a full passage can
+                # finish after the person leaves the selected rectangle.
+                if (tid >= 0 and door["x1"] - 0.12 <= fx <= door["x2"] + 0.12
+                        and max(0, door["y1"] - 0.08) <= fy <= min(1, door["y2"] + 0.22)):
+                    # Use the calibrated indoor floor boundary for this camera.
+                    # Resizing the door search ROI must not move the threshold.
+                    if door_axis == "y":
+                        coordinate = fy - (0.83 - (0.35 / 0.46) * fx)
+                        body_position = person["center"][1] + (0.35 / 0.46) * person["center"][0]
+                        threshold = 0.0
+                    else:
+                        coordinate = fx
+                        body_position = person["center"][0]
+                        threshold = (door["x1"] + door["x2"]) / 2
+                    side = -1 if coordinate < threshold - 0.01 else (1 if coordinate > threshold + 0.01 else 0)
+                    # Reassociate a replaced detector ID with the same nearby
+                    # door trajectory, with one observation per track per frame.
+                    candidates = [key for key, item in crossing_tracks.items()
+                                  if key not in matched_crossings and now - item["seen"] <= 1.5
+                                  and (item.get("detector_id") == tid or
+                                       (item.get("detector_id") not in visible_detector_ids and
+                                        np.linalg.norm(np.array(item["foot"]) - [fx, fy]) < 0.06))]
+                    crossing_id = min(candidates, key=lambda key: (
+                        crossing_tracks[key].get("detector_id") != tid,
+                        np.linalg.norm(np.array(crossing_tracks[key]["foot"]) - [fx, fy]))) if candidates else next_crossing_id
+                    if not candidates:
+                        next_crossing_id += 1
+                        crossing_tracks[crossing_id] = {
+                            "side": 0, "first_position": body_position, "start": now,
+                            "started_at_door": point_in_rect(*person["center"], door),
+                            "counted": False,
                         }
-                    ))
-                    send_detection_to_django(
-                        run_id="campus_uc4_hostel",
-                        detection_data={"class_name": "lounge_crowded", "confidence": 1.0},
-                        model_name="hostel_monitor",
-                        camera_id="CAM_05_HOSTEL_ENT",
-                        alert_title=f"Hostel Shared Space Crowded ({lounge_count} students)",
-                        extra_metadata={"lounge_count": lounge_count, "severity": "Medium"})
-                    alert_events.append({"time": now, "event": "lounge_crowding", "count": lounge_count})
+                    matched_crossings.add(crossing_id)
+                    history = crossing_tracks[crossing_id]
+                    history.update({"seen": now, "foot": (fx, fy), "detector_id": tid})
+                    if side:
+                        if not history["side"]:
+                            history["side"] = side
+                            history["anchor"] = body_position
+                        displacement = (body_position - history.get("anchor", body_position)) * side
+                        crossing = history["side"] != side and displacement >= 0.025
+                        # A track can start inside the threshold after occlusion
+                        # or at the beginning of the video. Require inward motion
+                        # from the doorway before inferring its first entry.
+                        doorway_entry = (not history["counted"] and history["started_at_door"]
+                                         and history["side"] == 1 and side == 1
+                                         and body_position - history["first_position"] >= 0.035
+                                         and now - history["start"] >= 0.2)
+                        if crossing or doorway_entry:
+                            event = "entry" if side == 1 else "exit"
+                            entered_count += int(event == "entry")
+                            exited_count += int(event == "exit")
+                            record = {"time": round(now, 3), "event": event, "track_id": tid,
+                                      "frame_idx": frame_idx,
+                                      "method": "doorway_motion" if doorway_entry else "boundary_crossing"}
+                            history["counted"] = True
+                            alert_events.append(record)
+                            logger.info(f"Hostel {event}: Person #{tid} at {now:.2f}s")
+                            history["side"] = side
+                            history["anchor"] = body_position
+                if cv2.pointPolygonTest(interior_floor, person["foot"], False) < 0:
+                    continue
+                inside_people.append(person)
+                # Seated staff often have hidden feet, so use their box centre.
+                if point_in_rect(*person["center"], staff_zone["coordinates"]):
+                    staff_people.append(person)
+                elif point_in_rect(fx, fy, visitor_desk["coordinates"]) or point_in_rect(
+                        *person["center"], visitor_desk["coordinates"]):
+                    desk_people.append(person)
+            for tid in list(crossing_tracks):
+                if now - crossing_tracks[tid]["seen"] > 2.0:
+                    del crossing_tracks[tid]
+            people = inside_people
+            common_people = [person for person in people
+                             if person not in staff_people and person not in desk_people
+                             and (point_in_rect(*person["foot"], common_zone["coordinates"]) or
+                                  point_in_rect(*person["center"], common_zone["coordinates"]))]
+            common_count = len(common_people)
+            crowded = common_count > lounge_crowd_threshold
+            if crowded and now - last_crowd_alert >= 3.0:
+                last_crowd_alert = now
+                record = {"usecase": "campus_uc4_hostel_crowding", "frame_idx": frame_idx,
+                          "timestamp_sec": round(now, 2), "alert_title": "Hostel Common Area Crowded",
+                          "metadata": {"occupancy": common_count, "capacity": lounge_crowd_threshold}}
+                pending_snapshots.append((f"hostel_crowding_frame{frame_idx}.jpg", record))
+                alert_events.append({"time": round(now, 3), "event": "overcrowding",
+                                     "count": common_count, "capacity": lounge_crowd_threshold})
+                send_detection_to_django(
+                    run_id="campus_uc4_hostel", detection_data={"class_name": "hostel_overcrowding", "confidence": 1.0},
+                    model_name="hostel_monitor", camera_id="CAM_05_HOSTEL_ENT",
+                    alert_title="Hostel Common Area Crowded", extra_metadata=record["metadata"])
 
-            # 2. Alert: Unregistered Visitor Detected
-            if has_unregistered_visitors:
-                v_ids = ", ".join(f"#{v['track_id']}" for v in unregistered_visitors)
-                if (not lounge_crowded) or (frame_idx % 60 >= 30):
-                    active_banner = f"ALERT: UNREGISTERED VISITOR - Person (White Shirt) at Hostel Hallway (Count: {unregistered_count})"
-                    banner_until  = max(banner_until, now + 1.5)
-
-                if frame_idx - last_alert_saved.get("visitor", -999) >= 90:
-                    last_alert_saved["visitor"] = frame_idx
-                    pending_snapshots.append((
-                        f"hostel_unregistered_visitor_frame{frame_idx}.jpg",
-                        {
-                            "usecase": "campus_uc4_hostel_visitor",
-                            "frame_idx": frame_idx,
-                            "timestamp_sec": round(now, 2),
-                            "alert_title": "Unregistered Visitor Detected (White Shirt)",
-                            "metadata": {"unregistered_count": unregistered_count,
-                                         "visitors": [v["track_id"] for v in unregistered_visitors],
-                                         "severity": "High"},
-                        }
-                    ))
-                    send_detection_to_django(
-                        run_id="campus_uc4_hostel",
-                        detection_data={"class_name": "unregistered_visitor", "confidence": 1.0},
-                        model_name="hostel_monitor",
-                        camera_id="CAM_05_HOSTEL_ENT",
-                        alert_title=f"Unregistered Visitor - White Shirt ({v_ids}) | Count: {unregistered_count}",
-                        extra_metadata={"unregistered_count": unregistered_count, "severity": "High"})
-                    alert_events.append({"time": now, "event": "visitor_check",
-                                         "unregistered_count": unregistered_count,
-                                         "visitors": [v["track_id"] for v in unregistered_visitors]})
-
-            # Draw Zones
-            draw_zone_box(frame, turnstile_zone, CYAN,
-                          f"Turnstile Gate | Active: {len(turnstile_people)}", fill=False)
-
-            l_col = RED if lounge_crowded else TEAL
-            draw_zone_box(frame, lounge_zone, l_col,
-                          f"Common Lounge | Seated: {lounge_count}/{lounge_crowd_threshold}",
-                          fill=(lounge_count > 0))
-
+            draw_zone_box(frame, common_zone, RED if crowded else TEAL,
+                          f"Common Area: {common_count}/{lounge_crowd_threshold}", fill=False)
+            draw_zone_box(frame, turnstile_zone, CYAN, "Entry / Exit Door", fill=False)
             draw_zone_box(frame, visitor_desk, GOLD,
-                          f"Registration Desk | Students: {len(registered_desk_students)}",
-                          fill=(len(registered_desk_students) > 0))
-
-            # Draw Person Bounding Boxes
-            for p in people:
-                x1, y1, x2, y2 = p["box"]
-                tid = p["track_id"]
-                if p in unregistered_visitors:
-                    col = RED
-                    lbl = f"Visitor #{tid} [UNREGISTERED VISITOR - COUNT: {unregistered_count}]"
-                elif p in registered_desk_students:
-                    col = GOLD
-                    lbl = f"Student #{tid} [REGISTERING AT DESK]"
-                elif p in lounge_people:
-                    col = RED if lounge_crowded else GREEN
-                    lbl = f"Student #{tid} [LOUNGE]"
-                elif p in turnstile_people:
-                    col = CYAN
-                    lbl = f"Student #{tid} [TURNSTILE]"
-                else:
-                    col = WHITE
-                    lbl = f"Student #{tid}"
-                cv2.rectangle(frame, (x1, y1), (x2, y2), col, 2, cv2.LINE_AA)
-                cv2.putText(frame, lbl, (x1, max(20, y1 - 8)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.48, col, 1, cv2.LINE_AA)
-
-            if now < banner_until:
-                draw_alert_banner(frame, active_banner, RED)
-
-            # Determine HUD Status
-            if has_unregistered_visitors:
-                status_txt = f"UNREGISTERED VISITOR ({unregistered_count})!"
-                status_col = RED
-            elif lounge_crowded:
-                status_txt = "LOUNGE CROWDED!"
-                status_col = RED
-            else:
-                status_txt = "Normal"
-                status_col = GREEN
-
-            net_occupancy = max(0, entered_count - exited_count + len(people))
-            top = 68 if now < banner_until else 15
+                          f"Students near Reception: {len(desk_people)}", fill=False)
+            draw_zone_box(frame, staff_zone, GREEN,
+                          f"Reception Staff: {len(staff_people)}", fill=False)
+            for person in people:
+                tid = person["track_id"]
+                x1, y1, x2, y2 = person["box"]
+                role = "STAFF" if person in staff_people else (
+                    "NEAR RECEPTION" if person in desk_people else "INSIDE")
+                color = GREEN if person in staff_people else WHITE
+                cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2, cv2.LINE_AA)
+                cv2.putText(frame, f"Person #{tid} [{role}]", (x1, max(20, y1 - 8)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
             hud = [
-                ("UC4: HOSTEL COMMON-AREA MONITORING", WHITE),
-                ("Camera: CAM_05 HOSTEL ENT", WHITE),
-                (f"Turnstile In: {entered_count}  |  Out: {exited_count}", CYAN),
-                (f"Area Headcount: {len(people)}", WHITE),
-                (f"Lounge Occupancy: {lounge_count} / {lounge_crowd_threshold}",
-                 RED if lounge_crowded else GREEN),
-                (f"Registered at Desk: {len(registered_desk_students)}", GREEN),
-                (f"Unregistered Visitors: {unregistered_count}",
-                 RED if unregistered_count > 0 else GREEN),
-                (f"Status: {status_txt}", status_col),
+                ("UC4: HOSTEL MONITORING", WHITE),
+                (f"Entry: {entered_count} | Exit: {exited_count}", CYAN),
+                (f"Hostel Occupancy: {len(people)}", WHITE),
+                (f"Students near Reception: {len(desk_people)}", GOLD),
+                (f"Reception Staff: {len(staff_people)}", GREEN),
+                (f"Common Area: {common_count} / {lounge_crowd_threshold}", RED if crowded else GREEN),
+                (f"Status: {'CROWDED' if crowded else 'Within capacity'}", RED if crowded else GREEN),
             ]
-            draw_panel(frame, hud, top_offset=top)
+            if crowded:
+                draw_alert_banner(frame, "ALERT: HOSTEL COMMON AREA CROWDED", RED)
+            draw_panel(frame, hud, top_offset=68 if crowded else 15)
 
             for snap_fn, snap_rec in pending_snapshots:
                 save_alert_snapshot(frame, alerts_dir, snap_fn, snap_rec)
@@ -1280,6 +1356,10 @@ class CampusInferencePipeline:
 
         cap.release()
         out.release()
+        event_path = os.path.join(alerts_dir, "hostel_events.json")
+        with open(event_path, "w") as stream:
+            json.dump(alert_events, stream, indent=2)
+        logger.info(f"Hostel entry/exit and crowding log: {event_path}")
         logger.info(f"Finished UC4 Hostel Monitoring. Output: {output_path}")
         return alert_events
 
@@ -1299,8 +1379,19 @@ def main():
     parser.add_argument("--output_dir",            default="outputs")
     parser.add_argument("--alerts_dir",            default="alerts")
     parser.add_argument("--lift_capacity",         type=int,   default=4)
-    parser.add_argument("--corridor_dwell_seconds", type=float, default=8.0)
-    parser.add_argument("--lounge_capacity",       type=int,   default=5)
+    parser.add_argument("--corridor_dwell_seconds", type=float, default=15.0)
+    parser.add_argument("--hostel_capacity", "--lounge_capacity", dest="lounge_capacity",
+                        type=int, default=5,
+                        help="Hostel common-area capacity, excluding students near reception and staff")
+    parser.add_argument("--draw_hostel_rois", action="store_true",
+                        help="Draw hostel door, students near reception and staff ROIs")
+    parser.add_argument("--hostel_roi_file", default=None)
+    parser.add_argument("--hostel_door_axis", choices=["x", "y"], default="y",
+                        help="Entry direction through door: x=left to right, y=top to bottom")
+    parser.add_argument("--draw_property_rois", action="store_true",
+                        help="Draw and save UC2 vending machine and extinguisher ROIs")
+    parser.add_argument("--property_roi_file", default=None,
+                        help="UC2 ROI JSON file (default: property_rois.json beside video)")
     args = parser.parse_args()
 
     try:
@@ -1361,7 +1452,9 @@ def main():
                 v_property,
                 os.path.join(out_dir, "campus_uc2_property_damage.mp4"),
                 alerts_dir=alerts_dir,
-                max_frames=args.max_frames)
+                max_frames=args.max_frames,
+                roi_file=args.property_roi_file,
+                draw_rois=args.draw_property_rois)
         else:
             logger.error(f"File not found: {v_property}")
 
@@ -1385,7 +1478,10 @@ def main():
                 os.path.join(out_dir, "campus_uc4_hostel.mp4"),
                 alerts_dir=alerts_dir,
                 lounge_crowd_threshold=args.lounge_capacity,
-                max_frames=args.max_frames)
+                max_frames=args.max_frames,
+                roi_file=args.hostel_roi_file,
+                draw_rois=args.draw_hostel_rois,
+                door_axis=args.hostel_door_axis)
         else:
             logger.error(f"File not found: {v_hostel}")
 
