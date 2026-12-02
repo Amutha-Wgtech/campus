@@ -1386,6 +1386,9 @@ def main():
     parser.add_argument("--draw_hostel_rois", action="store_true",
                         help="Draw hostel door, students near reception and staff ROIs")
     parser.add_argument("--hostel_roi_file", default=None)
+    parser.add_argument("--hostel_mode", choices=["demo", "live"], default="demo",
+                        help="UC4 labeled scenario demo, or previous ROI-based live monitoring")
+    parser.add_argument("--hostel_video", default=None, help="Override UC4 input video path")
     parser.add_argument("--hostel_door_axis", choices=["x", "y"], default="y",
                         help="Entry direction through door: x=left to right, y=top to bottom")
     parser.add_argument("--draw_property_rois", action="store_true",
@@ -1429,9 +1432,12 @@ def main():
         os.path.join(data_dir, "cooridor.mp4"),
     )
     v_hostel = first_existing(
+        os.path.join(campus_dir, "hostel_updated.mp4"),
         os.path.join(campus_dir, "hostel.mp4"),
         os.path.join(data_dir, "hostel.mp4"),
     )
+    if args.hostel_video:
+        v_hostel = os.path.abspath(args.hostel_video)
 
     # Use Case 1: Lift Monitoring
     if args.usecase in ("1", "all"):
@@ -1472,7 +1478,12 @@ def main():
 
     # Use Case 4: Hostel Common-Area Monitoring
     if args.usecase in ("4", "all"):
-        if os.path.exists(v_hostel):
+        if os.path.exists(v_hostel) and args.hostel_mode == "demo":
+            from engine.hostel_demo import run_hostel_demo
+            run_hostel_demo(pipeline, v_hostel,
+                            os.path.join(out_dir, "campus_uc4_hostel.mp4"),
+                            alerts_dir, max_frames=args.max_frames, banner_drawer=draw_alert_banner)
+        elif os.path.exists(v_hostel):
             pipeline.run_hostel(
                 v_hostel,
                 os.path.join(out_dir, "campus_uc4_hostel.mp4"),

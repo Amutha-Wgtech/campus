@@ -4,10 +4,10 @@
     "name": "Entry / Exit Door",
     "type": "rectangle",
     "coordinates": {
-      "x1": 0.1812,
-      "y1": 0.2333,
-      "x2": 0.4906,
-      "y2": 0.6958
+      "x1": 0.1961,
+      "y1": 0.2431,
+      "x2": 0.4781,
+      "y2": 0.6931
     }
   },
   {
@@ -15,9 +15,9 @@
     "name": "Students near Reception Area",
     "type": "rectangle",
     "coordinates": {
-      "x1": 0.6844,
-      "y1": 0.3861,
-      "x2": 0.9359,
+      "x1": 0.6773,
+      "y1": 0.4,
+      "x2": 0.9492,
       "y2": 1.0
     }
   },
@@ -26,10 +26,10 @@
     "name": "Reception Staff Area",
     "type": "rectangle",
     "coordinates": {
-      "x1": 0.8234,
-      "y1": 0.5139,
-      "x2": 0.9031,
-      "y2": 0.8708
+      "x1": 0.8148,
+      "y1": 0.5167,
+      "x2": 0.9164,
+      "y2": 0.8667
     }
   },
   {
@@ -37,10 +37,10 @@
     "name": "Common Area - Sofa / Seating",
     "type": "rectangle",
     "coordinates": {
-      "x1": 0.5297,
-      "y1": 0.2153,
-      "x2": 0.7742,
-      "y2": 0.3903
+      "x1": 0.5391,
+      "y1": 0.1986,
+      "x2": 0.7688,
+      "y2": 0.3917
     }
   }
 ]

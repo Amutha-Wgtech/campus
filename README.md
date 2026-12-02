@@ -135,3 +135,22 @@ python campus_inference.py --usecase all
 Campus defaults to `cuda:0` for both YOLO models. Use `--usecase 1`, `2`, `3`, or
 `4` to run a single use case, and `--device cpu` to run on the CPU.
 Reinstalling `requirements.txt` restores the CPU PyTorch wheels.
+
+### Updated hostel scenario demo
+
+UC4 defaults to the labeled demo for `data/campus/hostel_updated.mp4`.
+Person boxes use YOLO tracking and shirt-color association. Character authorization,
+entry/exit events, curfew violations, and smoking use the supplied scenario annotations.
+The simulated clock is 22:30 within the 22:00–06:00 curfew.
+
+```bash
+python campus_inference.py --usecase 4 --hostel_mode demo
+```
+
+The full video produces five annotated alerts and three exit records. Smoking alerts
+at 26 seconds after the annotated activity has lasted three seconds. Evidence images
+and `hostel_demo_report.json` save under `alerts/hostel_demo/`. The annotated output
+video saves to `outputs/campus_uc4_hostel.mp4`.
+
+For the previous ROI-based monitoring path, pass `--hostel_mode live` and
+`--hostel_video data/campus/hostel_old.mp4`. Add `--device cpu` when CUDA is unavailable.
