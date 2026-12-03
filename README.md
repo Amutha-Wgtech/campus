@@ -147,14 +147,15 @@ The simulated clock is 22:30 within the 22:00–06:00 curfew.
 python campus_inference.py --usecase 4 --hostel_mode demo
 ```
 
-The full video produces five annotated alerts and three exit records. Smoking alerts
-at 26 seconds after the annotated activity has lasted three seconds. Evidence images
+Entry and smoking events follow the supplied annotations. Smoking alerts
+at 26 seconds after the annotated activity has lasted three seconds. Exit counts
+require tracked feet beyond the gate sill for three consecutive frames. Evidence images
 and `hostel_demo_report.json` save under `alerts/hostel_demo/`. The annotated output
 video saves to `outputs/campus_uc4_hostel.mp4`.
 
-For the revised 47.84-second clip, the registered person's curfew-exit annotation
-is at 42 seconds. Exit records represent departure toward the gate, since the clip
-ends before every participant leaves the frame completely.
+For the revised 47.84-second clip, departure toward the gate does not trigger an
+exit alert. The registered person's curfew-exit alert requires a confirmed crossing.
+The actual alert total depends on whether that crossing is visible in the clip.
 
 For the previous ROI-based monitoring path, pass `--hostel_mode live` and
 `--hostel_video data/campus/hostel_old.mp4`. Add `--device cpu` when CUDA is unavailable.

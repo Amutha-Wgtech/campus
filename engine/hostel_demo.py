@@ -27,10 +27,6 @@ SCHEDULE = [
     (12.0, "entry", "B", "HOSTEL_UNAUTHORIZED_ENTRY"),
     (16.0, "entry", "C", "HOSTEL_UNAUTHORIZED_ENTRY"),
     (26.0, "smoking", "B", "HOSTEL_SMOKING"),
-    # Revised 47.84-second clip: departures toward the gate begin here.
-    (41.0, "exit", "C", None),
-    (41.5, "exit", "B", None),
-    (42.0, "exit", "A", "HOSTEL_CURFEW_EXIT"),
 ]
 
 
@@ -109,6 +105,9 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
     last_tracks = {}
     identity_by_track = {}
     smoking_people = set()
+    curfew_people = set()
+    outside_frames = {}
+    exited_people = set()
     scenario_start = datetime.now(ZoneInfo("Asia/Kolkata")).replace(
         hour=22, minute=30, second=0, microsecond=0)
     alert_titles = {
@@ -157,10 +156,42 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
                     if alert_id == "HOSTEL_SMOKING":
                         record["smoking_duration_seconds"] = 3.0
                         smoking_people.add(identity)
+                    if alert_id.startswith("HOSTEL_CURFEW"):
+                        curfew_people.add(identity)
                     alert_records.append(record)
                     pending.append(record)
                     active_alert, alert_until = record, now + 2.0
                     logger.info(f"DEMO alert {alert_id}: Person {display_person_id(identity, record['track_id'])} at {when:.2f}s")
+            # Exit requires feet crossing the actual gate sill in this camera
+            # view. Walking toward the gate or a scheduled time cannot count it.
+            for identity, observation in characters.items():
+                x1, y1, x2, y2 = observation["box"]
+                fx, fy = (x1 + x2) / (2 * width), y2 / height
+                beyond_gate = 0.08 <= fx <= 0.43 and fy < (0.51 - 0.275 * fx) - 0.01
+                outside_frames[identity] = outside_frames.get(identity, 0) + 1 if beyond_gate else 0
+                if identity not in inside or identity in exited_people or outside_frames[identity] < 3:
+                    continue
+                inside.remove(identity)
+                exited_people.add(identity)
+                exits += 1
+                alert_id = "HOSTEL_CURFEW_EXIT" if identity == "A" else None
+                record = {"source": "tracked_gate_boundary_crossing", "timestamp_sec": round(now, 3),
+                          "video_frame": frame_index, "camera_id": "CAM_HOSTEL_DEMO",
+                          "person_id": identity, "track_id": observation["track_id"],
+                          "student_id": CHARACTERS[identity].get("student_id"),
+                          "activity": "exit", "alert_id": alert_id,
+                          "authorization": CHARACTERS[identity]["authorization"],
+                          "scenario_timestamp_ist": (scenario_start + timedelta(seconds=now)).isoformat()}
+                events.append(record)
+                if alert_id:
+                    curfew_people.add(identity)
+                    alert_records.append(record)
+                    pending.append(record)
+                    active_alert, alert_until = record, now + 2.0
+                logger.info(f"Confirmed gate exit: {display_person_id(identity, observation['track_id'])} at {now:.2f}s")
+            for identity in list(outside_frames):
+                if identity not in characters:
+                    outside_frames[identity] = 0
             alert_visible = active_alert is not None and now < alert_until
             for identity, observation in characters.items():
                 x1, y1, x2, y2 = observation["box"]
@@ -182,6 +213,9 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
                 ("Curfew: 10:00 PM - 06:00 AM", WHITE),
                 (f"Entry: {entries} | Exit: {exits}", WHITE),
                 (f"Registered Person: {format_person_ids(characters, ['A'])}", GREEN),
+                ("Curfew Detected - Person ID: " + (", ".join(
+                    CHARACTERS[identity]["student_id"] for identity in sorted(curfew_people)) or "None"),
+                 RED if curfew_people else WHITE),
                 (f"Unauthorized People: {format_person_ids(characters, ['B', 'C'])}", AMBER),
                 (f"People Occupancy: {len(characters)}", WHITE),
                 (f"Smoking Person: {format_person_ids(characters, visible_smokers)}", RED if visible_smokers else WHITE),
@@ -207,7 +241,7 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
         writer.release()
     report = {"mode": "labeled_scenario_demo", "characters": CHARACTERS,
               "events": events, "alerts": alert_records, "alert_count": len(alert_records),
-              "expected_alert_count": 5, "processed_frames": frame_index,
+              "registered_exit_confirmed": "A" in exited_people, "processed_frames": frame_index,
               "complete_timeline": event_index == len(SCHEDULE)}
     report_path = os.path.join(evidence_dir, "hostel_demo_report.json")
     with open(report_path, "w") as stream:
