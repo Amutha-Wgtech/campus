@@ -16,7 +16,8 @@ from engine.logging_setup import logger
 
 
 CHARACTERS = {
-    "A": {"description": "Navy shirt / black backpack", "authorization": "Hostel student"},
+    "A": {"description": "Navy shirt / black backpack", "authorization": "Hostel student",
+          "student_id": "WG007"},
     "B": {"description": "Yellow shirt / blue jeans", "authorization": "Non-hostel student"},
     "C": {"description": "Maroon shirt / grey trousers", "authorization": "Non-hostel student"},
 }
@@ -75,8 +76,12 @@ def associate_characters(frame, boxes, identity_by_track):
     return assigned
 
 
+def display_person_id(identity, track_id):
+    return CHARACTERS[identity].get("student_id") or f"ID {track_id}"
+
+
 def format_person_ids(characters, identities):
-    labels = [f"ID {characters[identity]['track_id']}"
+    labels = [display_person_id(identity, characters[identity]['track_id'])
               for identity in identities if identity in characters]
     return ", ".join(labels) or "None"
 
@@ -102,6 +107,7 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
     alert_until = 0.0
     last_tracks = {}
     identity_by_track = {}
+    smoking_people = set()
     scenario_start = datetime.now(ZoneInfo("Asia/Kolkata")).replace(
         hour=22, minute=30, second=0, microsecond=0)
     alert_titles = {
@@ -137,6 +143,7 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
                 record = {"source": "supplied_demo_annotation", "timestamp_sec": when,
                           "video_frame": frame_index, "camera_id": "CAM_HOSTEL_DEMO",
                           "person_id": identity, "track_id": track.get("track_id"),
+                          "student_id": CHARACTERS[identity].get("student_id"),
                           "track_observed_at": track.get("observed_at"), "activity": activity,
                           "authorization": CHARACTERS[identity]["authorization"],
                           "alert_id": alert_id, "curfew": "22:00-06:00",
@@ -146,35 +153,43 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
                 if alert_id:
                     if alert_id == "HOSTEL_SMOKING":
                         record["smoking_duration_seconds"] = 3.0
+                        smoking_people.add(identity)
                     alert_records.append(record)
                     pending.append(record)
                     active_alert, alert_until = record, now + 2.0
-                    logger.info(f"DEMO alert {alert_id}: Person ID {record['track_id']} at {when:.2f}s")
+                    logger.info(f"DEMO alert {alert_id}: Person {display_person_id(identity, record['track_id'])} at {when:.2f}s")
             alert_visible = active_alert is not None and now < alert_until
             for identity, observation in characters.items():
                 x1, y1, x2, y2 = observation["box"]
                 color = GREEN if identity == "A" else AMBER
-                if alert_visible and active_alert["person_id"] == identity:
+                if identity in smoking_people or (alert_visible and active_alert["person_id"] == identity):
                     color = RED
                 cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
                 role = "Hostel Student" if identity == "A" else "Unauthorized Person"
-                label = f"{role} | ID {observation['track_id']}"
+                label = f"{role} | {display_person_id(identity, observation['track_id'])}"
+                if identity in smoking_people:
+                    label += " [SMOKING DETECTED]"
                 cv2.putText(frame, label, (x1, max(22, y1-8)), cv2.FONT_HERSHEY_SIMPLEX, 0.52, color, 2)
             status = alert_titles[active_alert["alert_id"]] if alert_visible else "Normal"
+            visible_smokers = [identity for identity in smoking_people if identity in characters]
+            if visible_smokers and not alert_visible:
+                status = "SMOKING PERSON TRACKED"
             hud = [
                 ("UC4: HOSTEL MONITORING", AMBER),
-                (f"Video time: {now:.1f}s | Curfew: 22:00-06:00", WHITE),
-                (f"Indian Time: {(scenario_start + timedelta(seconds=now)).strftime('%I:%M:%S %p')} IST", WHITE),
+                ("Curfew: 10:00 PM - 06:00 AM", WHITE),
                 (f"Entry: {entries} | Exit: {exits} | Occupancy: {len(inside)}", WHITE),
                 (f"Hostel Student: {format_person_ids(characters, ['A'])}", GREEN),
                 (f"Unauthorized People: {format_person_ids(characters, ['B', 'C'])}", AMBER),
                 (f"People Occupancy: {len(characters)}", WHITE),
-                (f"Status: {status}", RED if alert_visible else GREEN),
+                (f"Smoking Person: {format_person_ids(characters, visible_smokers)}", RED if visible_smokers else WHITE),
+                (f"Status: {status}", RED if alert_visible or visible_smokers else GREEN),
             ]
             if alert_visible and banner_drawer is not None:
                 identity = active_alert["person_id"]
-                banner_drawer(frame, f"ALERT: {status} - Person ID {active_alert['track_id']}", RED)
-            draw_panel(frame, hud, top_offset=75 if alert_visible else 15)
+                banner_drawer(frame, f"ALERT: {status} - Person {display_person_id(identity, active_alert['track_id'])}", RED)
+            elif visible_smokers and banner_drawer is not None:
+                banner_drawer(frame, f"ALERT: SMOKING PERSON TRACKED - {format_person_ids(characters, visible_smokers)}", RED)
+            draw_panel(frame, hud, top_offset=75 if alert_visible or visible_smokers else 15)
             for record in pending:
                 evidence = os.path.join(evidence_dir, f"{record['alert_id']}_{record['person_id']}_{frame_index}.jpg")
                 if not cv2.imwrite(evidence, frame):
