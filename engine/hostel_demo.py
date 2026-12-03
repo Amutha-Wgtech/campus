@@ -27,9 +27,10 @@ SCHEDULE = [
     (12.0, "entry", "B", "HOSTEL_UNAUTHORIZED_ENTRY"),
     (16.0, "entry", "C", "HOSTEL_UNAUTHORIZED_ENTRY"),
     (26.0, "smoking", "B", "HOSTEL_SMOKING"),
-    (32.0, "exit", "B", None),
-    (34.0, "exit", "C", None),
-    (36.0, "exit", "A", "HOSTEL_CURFEW_EXIT"),
+    # Revised 47.84-second clip: departures toward the gate begin here.
+    (41.0, "exit", "C", None),
+    (41.5, "exit", "B", None),
+    (42.0, "exit", "A", "HOSTEL_CURFEW_EXIT"),
 ]
 
 
@@ -149,6 +150,8 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
                           "alert_id": alert_id, "curfew": "22:00-06:00",
                           "scenario_clock": "22:30 IST (simulated)",
                           "scenario_timestamp_ist": (scenario_start + timedelta(seconds=when)).isoformat()}
+                if activity == "exit":
+                    record["exit_basis"] = "annotated_departure_toward_gate"
                 events.append(record)
                 if alert_id:
                     if alert_id == "HOSTEL_SMOKING":
@@ -165,7 +168,7 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
                 if identity in smoking_people or (alert_visible and active_alert["person_id"] == identity):
                     color = RED
                 cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-                role = "Hostel Student" if identity == "A" else "Unauthorized Person"
+                role = "Registered Person" if identity == "A" else "Unauthorized Person"
                 label = f"{role} | {display_person_id(identity, observation['track_id'])}"
                 if identity in smoking_people:
                     label += " [SMOKING DETECTED]"
@@ -177,8 +180,8 @@ def run_hostel_demo(pipeline, video_path, output_path, alerts_dir, max_frames=No
             hud = [
                 ("UC4: HOSTEL MONITORING", AMBER),
                 ("Curfew: 10:00 PM - 06:00 AM", WHITE),
-                (f"Entry: {entries} | Exit: {exits} | Occupancy: {len(inside)}", WHITE),
-                (f"Hostel Student: {format_person_ids(characters, ['A'])}", GREEN),
+                (f"Entry: {entries} | Exit: {exits}", WHITE),
+                (f"Registered Person: {format_person_ids(characters, ['A'])}", GREEN),
                 (f"Unauthorized People: {format_person_ids(characters, ['B', 'C'])}", AMBER),
                 (f"People Occupancy: {len(characters)}", WHITE),
                 (f"Smoking Person: {format_person_ids(characters, visible_smokers)}", RED if visible_smokers else WHITE),

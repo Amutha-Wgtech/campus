@@ -152,5 +152,9 @@ at 26 seconds after the annotated activity has lasted three seconds. Evidence im
 and `hostel_demo_report.json` save under `alerts/hostel_demo/`. The annotated output
 video saves to `outputs/campus_uc4_hostel.mp4`.
 
+For the revised 47.84-second clip, the registered person's curfew-exit annotation
+is at 42 seconds. Exit records represent departure toward the gate, since the clip
+ends before every participant leaves the frame completely.
+
 For the previous ROI-based monitoring path, pass `--hostel_mode live` and
 `--hostel_video data/campus/hostel_old.mp4`. Add `--device cpu` when CUDA is unavailable.
